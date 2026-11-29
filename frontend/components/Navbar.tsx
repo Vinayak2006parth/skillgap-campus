@@ -13,6 +13,8 @@ interface NavbarProps {
   hasUnseenResults?: boolean;
 }
 
+const FALLBACK_GRADIENT = "linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #06b6d4 100%)";
+
 export function Navbar({
   activeView,
   onNavigate,
@@ -78,7 +80,7 @@ export function Navbar({
 
   return (
     <header
-      className="no-print sticky top-0 z-40 border-b"
+      className="no-print sticky top-0 z-40 w-full border-b"
       style={{
         background: "var(--glass-bg)",
         backdropFilter: "blur(16px)",
@@ -94,13 +96,19 @@ export function Navbar({
         >
           <span
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md transition-transform duration-500 group-hover:rotate-45 group-hover:scale-105"
-            style={{ background: "var(--brand-gradient)" }}
+            style={{ background: `var(--brand-gradient, ${FALLBACK_GRADIENT})` }}
           >
             <Radar className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
             <span className="block whitespace-nowrap text-sm font-bold leading-tight sm:text-base">
-              SkillGap <span className="gradient-text">Campus</span>
+              SkillGap{" "}
+              <span
+                className="gradient-text"
+                style={{ color: "var(--primary)" }}
+              >
+                Campus
+              </span>
             </span>
             <span className="hidden whitespace-nowrap text-[11px] xl:block" style={{ color: "var(--muted)" }}>
               Live Hiring Intelligence
@@ -110,7 +118,7 @@ export function Navbar({
 
         <nav
           aria-label="Primary views"
-          className="themed-scrollbar order-3 flex w-full items-center gap-1 overflow-x-auto rounded-2xl border p-1 sm:gap-1.5 lg:order-2 lg:w-auto lg:max-w-none"
+          className="order-3 flex w-full min-w-0 flex-wrap items-center justify-center gap-1 rounded-2xl border p-1 sm:gap-1.5 lg:order-2 lg:w-auto lg:flex-nowrap"
           style={{
             background: "var(--surface)",
             borderColor: "var(--border)",
@@ -124,7 +132,7 @@ export function Navbar({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 title={item.label}
-                className="relative flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 sm:text-sm"
+                className="relative flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors sm:min-h-[38px] sm:px-3 sm:text-sm"
                 style={{
                   color: active ? "#ffffff" : "var(--text)",
                 }}
@@ -135,8 +143,8 @@ export function Navbar({
                     transition={{ type: "spring", stiffness: 380, damping: 32 }}
                     className="absolute inset-0 rounded-xl"
                     style={{
-                      background: "var(--brand-gradient)",
-                      boxShadow: "var(--glow-shadow)",
+                      background: `var(--brand-gradient, ${FALLBACK_GRADIENT})`,
+                      boxShadow: "var(--glow-shadow, 0 4px 14px rgba(99,102,241,0.35))",
                     }}
                   />
                 )}
