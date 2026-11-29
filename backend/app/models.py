@@ -1,0 +1,173 @@
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field
+
+
+ExperienceLevel = Literal["intern", "fresher", "junior", "mid", "senior"]
+
+
+class NormalizedPosting(BaseModel):
+    """Unified job posting schema normalized across LinkedIn and Google Jobs."""
+
+    job_id: str
+    title: str
+    company: str
+    location: str
+    description: str
+    apply_link: Optional[str] = None
+    source: Literal["linkedin", "google_jobs"]
+    posted_date: Optional[str] = None
+    experience_hint: Optional[str] = None
+
+
+class ExtractedPostingSkills(BaseModel):
+    """Structured skill extraction result for one job posting."""
+
+    job_id: str
+    required_skills: List[str] = Field(default_factory=list, max_length=15)
+    nice_to_have: List[str] = Field(default_factory=list)
+    experience_level: ExperienceLevel = "fresher"
+
+
+class PostingEvidence(BaseModel):
+    """Posting snippet attached to a skill for the evidence drawer."""
+
+    job_id: str
+    title: str
+    company: str
+    location: str
+    apply_link: Optional[str] = None
+    source: str
+    weight: float
+
+
+class SkillDemandItem(BaseModel):
+    """Aggregated demand stats for a normalized canonical skill."""
+
+    skill: str
+    demand_share: float
+    weighted_count: float
+    mention_count: int
+    required_count: int
+    nice_to_have_count: int
+    total_postings: int
+    evidence: List[PostingEvidence] = Field(default_factory=list)
+
+
+class AnalyzeRequest(BaseModel):
+    role: str = Field(..., min_length=2, max_length=80)
+    city: str = Field(default="Jaipur", min_length=2, max_length=60)
+    branch: str = Field(default="CSE", min_length=2, max_length=40)
+    skills: List[str] = Field(default_factory=list)
+    force_refresh: bool = False
+
+
+class CompanyLead(BaseModel):
+    company: str
+    openings: int
+    sample_title: str
+    location: str
+    apply_link: Optional[str] = None
+
+
+class AnalyzeResponse(BaseModel):
+    role: str
+    city: str
+    branch: str
+    total_postings: int
+    is_cached: bool
+    extraction_mode: Literal["gemini", "deterministic_fallback", "mixed"]
+    match_score: float
+    student_skills: List[str]
+    covered_skills: List[str]
+    missing_skills: List[SkillDemandItem]
+    top_skills: List[SkillDemandItem]
+    hiring_companies: List[CompanyLead]
+
+
+class SearchResource(BaseModel):
+    title: str
+    url: str
+    snippet: str = ""
+    displayed_link: Optional[str] = None
+
+
+class RoadmapWeek(BaseModel):
+    week: int = Field(..., ge=1, le=4)
+    focus_skill: str
+    summary: str
+    tasks: List[str] = Field(default_factory=list)
+    resources: List[SearchResource] = Field(default_factory=list)
+
+
+class RoadmapRequest(BaseModel):
+    role: str = Field(default="Web Developer")
+    city: str = Field(default="Jaipur")
+    missing_skills: List[str] = Field(default_factory=list)
+    force_refresh: bool = False
+
+
+class RoadmapResponse(BaseModel):
+    role: str
+    city: str
+    is_cached: bool
+    generation_mode: Literal["gemini", "deterministic_fallback"]
+    weeks: List[RoadmapWeek]
+
+
+class SurveyRequest(BaseModel):
+    branch: str = Field(..., min_length=2, max_length=40)
+    target_role: str = Field(..., min_length=2, max_length=80)
+    skills: List[str] = Field(default_factory=list)
+    consent: bool = False
+
+
+class SurveyResponse(BaseModel):
+    status: str
+    student_id: str
+    branch: str
+    target_role: str
+    normalized_skills: List[str]
+    is_sample: bool = False
+
+
+class CampusSkillGap(BaseModel):
+    skill: str
+    demand_share: float
+    lacking_share: float
+    students_lacking: int
+    total_students: int
+    workshop_priority: float
+
+
+class WorkshopRecommendation(BaseModel):
+    title: str
+    target_skill: str
+    branch: str
+    priority_score: float
+    lacking_percent: float
+    demand_percent: float
+    suggested_duration: str
+    recommended_format: str
+
+
+class BranchSummary(BaseModel):
+    branch: str
+    student_count: int
+    sample_count: int
+    real_count: int
+    avg_match_score: float
+
+
+class CampusReportResponse(BaseModel):
+    branch: str
+    role: str
+    city: str
+    total_students: int
+    sample_count: int
+    real_count: int
+    data_label: str
+    is_cached: bool
+    top_gaps: List[CampusSkillGap]
+    workshops: List[WorkshopRecommendation]
+    branch_breakdown: List[BranchSummary]
+    hiring_companies: List[CompanyLead]

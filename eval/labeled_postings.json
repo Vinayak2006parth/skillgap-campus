@@ -1,0 +1,142 @@
+[
+  {
+    "job_id": "eval_01",
+    "title": "Frontend Web Developer (Fresher)",
+    "description": "Looking for a Frontend Developer with strong HTML5, CSS3, JavaScript, React.js, Tailwind CSS, and Git experience. REST APIs integration required. Nice to have: TypeScript, Next.js.",
+    "expected_required": ["HTML", "CSS", "JavaScript", "React", "Tailwind CSS", "Git", "REST APIs"],
+    "expected_nice_to_have": ["TypeScript", "Next.js"]
+  },
+  {
+    "job_id": "eval_02",
+    "title": "Full Stack MERN Developer Intern",
+    "description": "Internship for students skilled in MongoDB, Express.js, ReactJS, Node.js, JavaScript, and HTML/CSS. GitHub workflow expected. Good to have: Docker, Redux.",
+    "expected_required": ["MongoDB", "Express.js", "React", "Node.js", "JavaScript", "HTML", "CSS", "Git"],
+    "expected_nice_to_have": ["Docker", "Redux"]
+  },
+  {
+    "job_id": "eval_03",
+    "title": "Junior Backend Engineer (Python)",
+    "description": "Build microservices using Python, FastAPI, PostgreSQL, SQL, Redis, and Docker. Knowledge of REST APIs and Pytest required. Preferred skills: AWS, CI/CD.",
+    "expected_required": ["Python", "FastAPI", "PostgreSQL", "SQL", "Redis", "Docker", "REST APIs", "Pytest"],
+    "expected_nice_to_have": ["AWS", "CI/CD"]
+  },
+  {
+    "job_id": "eval_04",
+    "title": "PHP / Laravel Web Developer",
+    "description": "Develop web apps in PHP, Laravel, MySQL, HTML, CSS, JavaScript, and Bootstrap. Git version control mandatory. Nice to have: Vue.js.",
+    "expected_required": ["PHP", "Laravel", "MySQL", "HTML", "CSS", "JavaScript", "Bootstrap", "Git"],
+    "expected_nice_to_have": ["Vue.js"]
+  },
+  {
+    "job_id": "eval_05",
+    "title": "Next.js UI Engineer",
+    "description": "Craft responsive web interfaces with Next.js, React, TypeScript, Tailwind CSS, and Figma handoff. GraphQL is a bonus. Nice to have: GraphQL, Jest.",
+    "expected_required": ["Next.js", "React", "TypeScript", "Tailwind CSS", "Figma"],
+    "expected_nice_to_have": ["GraphQL", "Jest"]
+  },
+  {
+    "job_id": "eval_06",
+    "title": "WordPress & Shopify Developer",
+    "description": "Customize themes and plugins with WordPress, Shopify, PHP, HTML, CSS, JavaScript, and SEO best practices. Bonus skills: MySQL.",
+    "expected_required": ["WordPress", "Shopify", "PHP", "HTML", "CSS", "JavaScript", "SEO"],
+    "expected_nice_to_have": ["MySQL"]
+  },
+  {
+    "job_id": "eval_07",
+    "title": "Junior Data Analyst",
+    "description": "Analyze business metrics using SQL, Excel, Power BI, Python, and Pandas. Strong Statistics and Data Visualization skills required. Nice to have: Tableau.",
+    "expected_required": ["SQL", "Excel", "Power BI", "Python", "Pandas", "Statistics", "Data Visualization"],
+    "expected_nice_to_have": ["Tableau"]
+  },
+  {
+    "job_id": "eval_08",
+    "title": "Business & BI Analyst (Fresher)",
+    "description": "Build dashboards in Tableau and Power BI backed by MySQL, SQL, and Microsoft Excel. Data Cleaning experience required. Preferred qualifications: Python, ETL.",
+    "expected_required": ["Tableau", "Power BI", "MySQL", "SQL", "Excel", "Data Cleaning"],
+    "expected_nice_to_have": ["Python", "ETL"]
+  },
+  {
+    "job_id": "eval_09",
+    "title": "Python Data Analyst Intern",
+    "description": "Work with Python, Pandas, NumPy, Matplotlib, Seaborn, and SQL on customer datasets. Good to have: Scikit-learn, Jupyter.",
+    "expected_required": ["Python", "Pandas", "NumPy", "Matplotlib", "Seaborn", "SQL"],
+    "expected_nice_to_have": ["Scikit-learn"]
+  },
+  {
+    "job_id": "eval_10",
+    "title": "Associate Data Engineer / Analyst",
+    "description": "Design ETL pipelines using Python, SQL, PostgreSQL, Apache Spark, and AWS. Nice to have: Docker, PySpark.",
+    "expected_required": ["Python", "SQL", "PostgreSQL", "Apache Spark", "AWS", "ETL"],
+    "expected_nice_to_have": ["Docker", "PySpark"]
+  },
+  {
+    "job_id": "eval_11",
+    "title": "Software Engineer Intern (Backend)",
+    "description": "Join our engineering team using Java, Spring Boot, MySQL, REST APIs, OOP, DSA, and Git. Preferred skills: Docker, Redis.",
+    "expected_required": ["Java", "Spring Boot", "MySQL", "REST APIs", "OOP", "DSA", "Git"],
+    "expected_nice_to_have": ["Docker", "Redis"]
+  },
+  {
+    "job_id": "eval_12",
+    "title": "Software Developer Intern (C++ / Systems)",
+    "description": "Solve algorithmic problems using C++, Data Structures and Algorithms, OOP, Linux, and Git. Nice to have: Python, SQL.",
+    "expected_required": ["C++", "DSA", "OOP", "Linux", "Git"],
+    "expected_nice_to_have": ["Python", "SQL"]
+  },
+  {
+    "job_id": "eval_13",
+    "title": "Full Stack Software Engineer Trainee",
+    "description": "Build product features using TypeScript, React, Node.js, Express.js, PostgreSQL, and Git. Good to have: Docker, AWS.",
+    "expected_required": ["TypeScript", "React", "Node.js", "Express.js", "PostgreSQL", "Git"],
+    "expected_nice_to_have": ["Docker", "AWS"]
+  },
+  {
+    "job_id": "eval_14",
+    "title": "Python Django Developer",
+    "description": "Maintain web portals using Python, Django, PostgreSQL, HTML, CSS, JavaScript, and REST APIs. Nice to have: Redis, Docker.",
+    "expected_required": ["Python", "Django", "PostgreSQL", "HTML", "CSS", "JavaScript", "REST APIs"],
+    "expected_nice_to_have": ["Redis", "Docker"]
+  },
+  {
+    "job_id": "eval_15",
+    "title": "ML & Data Analytics Intern",
+    "description": "Train models with Python, Machine Learning, Scikit-learn, Pandas, NumPy, and SQL. Preferred skills: TensorFlow, PyTorch.",
+    "expected_required": ["Python", "Machine Learning", "Scikit-learn", "Pandas", "NumPy", "SQL"],
+    "expected_nice_to_have": ["TensorFlow", "PyTorch"]
+  },
+  {
+    "job_id": "eval_16",
+    "title": "Angular Frontend Developer",
+    "description": "Develop enterprise UIs with Angular, TypeScript, HTML, CSS, Sass, and REST APIs. Git required. Bonus skills: Jest, CI/CD.",
+    "expected_required": ["Angular", "TypeScript", "HTML", "CSS", "Sass", "REST APIs", "Git"],
+    "expected_nice_to_have": ["Jest", "CI/CD"]
+  },
+  {
+    "job_id": "eval_17",
+    "title": "Cloud & DevOps Intern",
+    "description": "Automate deployments with Linux, Docker, Kubernetes, AWS, CI/CD, Python, and Git. Good to have: GCP, Azure.",
+    "expected_required": ["Linux", "Docker", "Kubernetes", "AWS", "CI/CD", "Python", "Git"],
+    "expected_nice_to_have": ["GCP", "Azure"]
+  },
+  {
+    "job_id": "eval_18",
+    "title": "React Native / React Web Engineer",
+    "description": "Build web apps with React, Redux, TypeScript, Tailwind CSS, Firebase, and REST APIs. Nice to have: Next.js.",
+    "expected_required": ["React", "Redux", "TypeScript", "Tailwind CSS", "Firebase", "REST APIs"],
+    "expected_nice_to_have": ["Next.js"]
+  },
+  {
+    "job_id": "eval_19",
+    "title": ".NET Backend Developer",
+    "description": "Build APIs with C#, .NET, SQL, MySQL, OOP, and Git. Preferred skills: Azure, Docker.",
+    "expected_required": ["C#", ".NET", "SQL", "MySQL", "OOP", "Git"],
+    "expected_nice_to_have": ["Azure", "Docker"]
+  },
+  {
+    "job_id": "eval_20",
+    "title": "Full Stack FastAPI + Next.js Intern",
+    "description": "Develop full-stack apps using Next.js, React, TypeScript, Python, FastAPI, Supabase, and PostgreSQL. Good to have: Docker.",
+    "expected_required": ["Next.js", "React", "TypeScript", "Python", "FastAPI", "Supabase", "PostgreSQL"],
+    "expected_nice_to_have": ["Docker"]
+  }
+]
