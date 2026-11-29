@@ -138,7 +138,7 @@ export function MatchScoreRing({ score, size = 180 }: MatchScoreRingProps) {
           />
         </svg>
 
-        <div className="relative z-10 -ml-[180px] flex w-[180px] flex-col items-center justify-center text-center pointer-events-none">
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center text-center">
           <span className="tabular-nums text-4xl font-bold tracking-tight">
             {Math.round(displayScore)}%
           </span>

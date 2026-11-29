@@ -154,7 +154,7 @@ export function RoleCompareView({
             className="min-h-[42px] rounded-xl border px-3 text-sm"
             style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }}
           >
-            {cities.map((c) => (
+            {Array.from(new Set([compareCity, ...cities])).map((c) => (
               <option key={`c-${c}`} value={c}>
                 {c}
               </option>
