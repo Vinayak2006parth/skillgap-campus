@@ -8,6 +8,7 @@ import {
   BarChart2,
   Briefcase,
   Calendar,
+  ChevronDown,
   Columns2,
   FileText,
   Layers,
@@ -115,9 +116,11 @@ export function StudentForm({
 }: StudentFormProps) {
   const [skillInput, setSkillInput] = useState("");
   const [skillError, setSkillError] = useState("");
-  const [customRoleMode, setCustomRoleMode] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [roleFilterActive, setRoleFilterActive] = useState(false);
+  const [roleActiveIdx, setRoleActiveIdx] = useState(0);
   const roleBlurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roleInputRef = useRef<HTMLInputElement>(null);
   const [customCityMode, setCustomCityMode] = useState(false);
   const [showResumeBox, setShowResumeBox] = useState(false);
   const [resumeText, setResumeText] = useState("");
@@ -163,8 +166,8 @@ export function StudentForm({
   const rolePreferredSkills = useMemo(() => getSuggestedSkillsForRole(role), [role]);
 
   const roleTypeaheadList = useMemo(
-    () => searchRoles(role, roles, 10),
-    [role, roles]
+    () => searchRoles(roleFilterActive ? role : "", roles, 30),
+    [roleFilterActive, role, roles]
   );
 
   const visibleQuickChips = useMemo(() => {
@@ -178,7 +181,8 @@ export function StudentForm({
   }, [suggestionTab, rolePreferredSkills, skills]);
 
   const loadDemoPreset = () => {
-    setCustomRoleMode(false);
+    setRoleMenuOpen(false);
+    setRoleFilterActive(false);
     setCustomCityMode(false);
     setSuggestionTab("Role Fit");
     onChangeBranch("CSE");
@@ -363,89 +367,160 @@ export function StudentForm({
                   >
                     Target Role
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setCustomRoleMode((v) => !v)}
-                    className="cursor-pointer text-[11px] font-medium hover:underline"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    {customRoleMode ? "Use list" : "Type / Search"}
-                  </button>
+                  <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                    Type or pick
+                  </span>
                 </div>
-                {customRoleMode ? (
-                  <div className="relative mt-1.5">
-                    <input
-                      id="role-select"
-                      type="text"
-                      value={role}
-                      onFocus={() => {
-                        if (roleBlurRef.current) clearTimeout(roleBlurRef.current);
-                        setRoleMenuOpen(true);
+                <div className="relative mt-1.5">
+                  <input
+                    ref={roleInputRef}
+                    id="role-select"
+                    type="text"
+                    role="combobox"
+                    aria-expanded={roleMenuOpen && roleTypeaheadList.length > 0}
+                    aria-autocomplete="list"
+                    aria-controls="role-suggestions-list"
+                    value={role}
+                    onFocus={() => {
+                      if (roleBlurRef.current) clearTimeout(roleBlurRef.current);
+                      setRoleFilterActive(false);
+                      setRoleActiveIdx(0);
+                      setRoleMenuOpen(true);
+                    }}
+                    onClick={() => {
+                      if (roleBlurRef.current) clearTimeout(roleBlurRef.current);
+                      setRoleMenuOpen(true);
+                    }}
+                    onBlur={() => {
+                      roleBlurRef.current = setTimeout(() => {
+                        setRoleMenuOpen(false);
+                        setRoleFilterActive(false);
+                      }, 150);
+                    }}
+                    onChange={(e) => {
+                      onChangeRole(e.target.value);
+                      setRoleFilterActive(true);
+                      setRoleActiveIdx(0);
+                      setRoleMenuOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") {
+                        if (roleTypeaheadList.length > 0) {
+                          e.preventDefault();
+                          setRoleMenuOpen(true);
+                          setRoleActiveIdx((p) => (p + 1) % roleTypeaheadList.length);
+                        }
+                      } else if (e.key === "ArrowUp") {
+                        if (roleTypeaheadList.length > 0) {
+                          e.preventDefault();
+                          setRoleMenuOpen(true);
+                          setRoleActiveIdx(
+                            (p) => (p - 1 + roleTypeaheadList.length) % roleTypeaheadList.length
+                          );
+                        }
+                      } else if (e.key === "Escape") {
+                        setRoleMenuOpen(false);
+                      } else if (e.key === "Enter" && roleMenuOpen && roleTypeaheadList.length > 0 && roleFilterActive) {
+                        e.preventDefault();
+                        const chosen = roleTypeaheadList[Math.min(roleActiveIdx, roleTypeaheadList.length - 1)];
+                        onChangeRole(chosen);
+                        setRoleMenuOpen(false);
+                        setRoleFilterActive(false);
+                      }
+                    }}
+                    placeholder="Type or select role (e.g. DevOps, MERN)..."
+                    className="min-h-[44px] w-full rounded-xl border py-2 pl-3 pr-14 text-sm"
+                    style={{
+                      background: "var(--surface)",
+                      borderColor: roleMenuOpen ? "var(--primary)" : "var(--border)",
+                      color: "var(--text)",
+                    }}
+                  />
+                  <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                    {role && (
+                      <button
+                        type="button"
+                        aria-label="Clear target role"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          onChangeRole("");
+                          setRoleFilterActive(false);
+                          setRoleMenuOpen(true);
+                          roleInputRef.current?.focus();
+                        }}
+                        className="cursor-pointer rounded-md p-1 opacity-70 hover:bg-white/10 hover:opacity-100"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Toggle role options"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setRoleFilterActive(false);
+                        setRoleMenuOpen((prev) => !prev);
+                        roleInputRef.current?.focus();
                       }}
-                      onBlur={() => {
-                        roleBlurRef.current = setTimeout(() => setRoleMenuOpen(false), 150);
-                      }}
-                      onChange={(e) => {
-                        onChangeRole(e.target.value);
-                        setRoleMenuOpen(true);
-                      }}
-                      placeholder="Type role (e.g. MERN, DevOps, AI)"
-                      className="min-h-[44px] w-full rounded-xl border px-3 text-sm"
-                      style={{
-                        background: "var(--surface)",
-                        borderColor: "var(--primary)",
-                        color: "var(--text)",
-                      }}
-                    />
-                    <AnimatePresence>
-                      {roleMenuOpen && roleTypeaheadList.length > 0 && (
-                        <motion.ul
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.14 }}
-                          className="themed-scrollbar absolute left-0 right-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-xl border p-1 shadow-2xl"
-                          style={{
-                            background: "var(--surface)",
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          {roleTypeaheadList.map((r) => (
+                      className="cursor-pointer rounded-md p-1 opacity-80 hover:bg-white/10 hover:opacity-100"
+                    >
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform ${roleMenuOpen ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+
+                  <AnimatePresence>
+                    {roleMenuOpen && roleTypeaheadList.length > 0 && (
+                      <motion.ul
+                        id="role-suggestions-list"
+                        role="listbox"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.14 }}
+                        className="themed-scrollbar absolute left-0 right-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-xl border p-1 shadow-2xl"
+                        style={{
+                          background: "var(--surface)",
+                          borderColor: "var(--border)",
+                          boxShadow: "0 16px 40px rgba(0, 0, 0, 0.45)",
+                        }}
+                      >
+                        {roleTypeaheadList.map((r, idx) => {
+                          const isSelected = r.toLowerCase() === role.trim().toLowerCase();
+                          const isHighlighted = idx === roleActiveIdx;
+                          return (
                             <li
                               key={r}
+                              role="option"
+                              aria-selected={isSelected}
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 onChangeRole(r);
                                 setRoleMenuOpen(false);
+                                setRoleFilterActive(false);
                               }}
-                              className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium transition-colors hover:bg-indigo-500/20"
+                              onMouseEnter={() => setRoleActiveIdx(idx)}
+                              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors"
+                              style={{
+                                background: isHighlighted
+                                  ? "rgba(99, 102, 241, 0.2)"
+                                  : isSelected
+                                    ? "rgba(34, 211, 238, 0.1)"
+                                    : "transparent",
+                                color: isSelected ? "var(--accent)" : "var(--text)",
+                              }}
                             >
-                              {r}
+                              <span>{r}</span>
+                              {isSelected && <span className="text-[10px]">Selected</span>}
                             </li>
-                          ))}
-                        </motion.ul>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                ) : (
-                  <select
-                    id="role-select"
-                    value={roles.includes(role) ? role : roles[0]}
-                    onChange={(e) => onChangeRole(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border px-3 text-sm"
-                    style={{
-                      background: "var(--surface)",
-                      borderColor: "var(--border)",
-                      color: "var(--text)",
-                    }}
-                  >
-                    {roles.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                          );
+                        })}
+                      </motion.ul>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
               <div>

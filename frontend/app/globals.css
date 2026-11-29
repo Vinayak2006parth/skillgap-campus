@@ -414,7 +414,7 @@ dialog::backdrop {
 .gradient-border {
   position: relative;
   border-radius: 16px;
-  overflow: hidden; /* clips pseudo-element */
+  overflow: visible;
 }
 
 .gradient-border::before {
