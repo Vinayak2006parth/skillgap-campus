@@ -86,11 +86,11 @@ export function Navbar({
         borderColor: "var(--glass-border)",
       }}
     >
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+      <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-6 lg:flex-nowrap lg:py-3">
         <button
           type="button"
           onClick={() => onNavigate("form")}
-          className="group flex cursor-pointer items-center gap-2.5 text-left"
+          className="group flex shrink-0 cursor-pointer items-center gap-2.5 text-left"
         >
           <span
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md transition-transform duration-500 group-hover:rotate-45 group-hover:scale-105"
@@ -99,10 +99,10 @@ export function Navbar({
             <Radar className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <span className="block text-sm font-bold leading-tight sm:text-base">
+            <span className="block whitespace-nowrap text-sm font-bold leading-tight sm:text-base">
               SkillGap <span className="gradient-text">Campus</span>
             </span>
-            <span className="hidden text-[11px] sm:block" style={{ color: "var(--muted)" }}>
+            <span className="hidden whitespace-nowrap text-[11px] xl:block" style={{ color: "var(--muted)" }}>
               Live Hiring Intelligence
             </span>
           </div>
@@ -110,7 +110,7 @@ export function Navbar({
 
         <nav
           aria-label="Primary views"
-          className="themed-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border p-1 sm:gap-1.5"
+          className="themed-scrollbar order-3 flex w-full items-center gap-1 overflow-x-auto rounded-2xl border p-1 sm:gap-1.5 lg:order-2 lg:w-auto lg:max-w-none"
           style={{
             background: "var(--surface)",
             borderColor: "var(--border)",
@@ -158,14 +158,14 @@ export function Navbar({
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
-          <div className="hidden h-6 w-px sm:block" style={{ background: "var(--border)" }} />
+        <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3">
+          <div className="hidden h-6 w-px lg:block" style={{ background: "var(--border)" }} />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            className="btn-secondary flex min-h-[42px] min-w-[42px] items-center justify-center p-2"
+            className="btn-secondary flex min-h-[40px] min-w-[40px] items-center justify-center p-2"
           >
             {theme === "dark" ? (
               <Sun className="h-4 w-4 text-amber-300" aria-hidden="true" />
