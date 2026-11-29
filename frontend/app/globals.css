@@ -183,3 +183,498 @@ dialog::backdrop {
     transform: none;
   }
 }
+
+/* ================================================================
+   ENHANCED STYLES – added enhancements below
+   ================================================================ */
+
+/* 1. Animated gradient text ------------------------------------ */
+.gradient-text {
+  background: var(--brand-gradient);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent; /* fallback */
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gradient-flow {
+    0% { background-position: 0% center; }
+    100% { background-position: 200% center; }
+  }
+
+  .gradient-text {
+    animation: gradient-flow 4s linear infinite;
+  }
+}
+
+/* 2. Particle / accent glow keyframe --------------------------- */
+@keyframes float-glow {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.7;
+    filter: blur(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 1;
+    filter: blur(1px);
+  }
+}
+
+/* 3. Stagger animation utilities ------------------------------- */
+@keyframes stagger-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-in > * {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stagger-in > * {
+    animation: stagger-fade-up 0.45s var(--ease-out-expo) forwards;
+    animation-delay: calc(var(--stagger-delay, 60ms) * var(--i, 0));
+  }
+
+  /* Provide index via CSS counters or inline --i style.
+     Convenience classes for the first 12 children: */
+  .stagger-in > *:nth-child(1)  { --i: 0; }
+  .stagger-in > *:nth-child(2)  { --i: 1; }
+  .stagger-in > *:nth-child(3)  { --i: 2; }
+  .stagger-in > *:nth-child(4)  { --i: 3; }
+  .stagger-in > *:nth-child(5)  { --i: 4; }
+  .stagger-in > *:nth-child(6)  { --i: 5; }
+  .stagger-in > *:nth-child(7)  { --i: 6; }
+  .stagger-in > *:nth-child(8)  { --i: 7; }
+  .stagger-in > *:nth-child(9)  { --i: 8; }
+  .stagger-in > *:nth-child(10) { --i: 9; }
+  .stagger-in > *:nth-child(11) { --i: 10; }
+  .stagger-in > *:nth-child(12) { --i: 11; }
+}
+
+/* 4. Glass card variants --------------------------------------- */
+.glass-card-elevated {
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--card-shadow),
+    0 0 40px rgba(99, 102, 241, 0.12);
+  border-radius: 16px;
+}
+
+.glass-card-success {
+  background: rgba(52, 211, 153, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(52, 211, 153, 0.18);
+  box-shadow: var(--card-shadow);
+  border-radius: 16px;
+}
+
+.glass-card-danger {
+  background: rgba(248, 113, 113, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(248, 113, 113, 0.18);
+  box-shadow: var(--card-shadow);
+  border-radius: 16px;
+}
+
+/* 5. Enhanced button – idle pulse + hover shine ---------------- */
+@keyframes btn-idle-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+  50%      { box-shadow: 0 0 14px 2px rgba(99, 102, 241, 0.25); }
+}
+
+@keyframes btn-shine-sweep {
+  0%   { left: -75%; }
+  100% { left: 125%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary {
+    position: relative;
+    overflow: hidden;
+    animation: btn-idle-pulse 3s ease-in-out infinite;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    animation-play-state: paused;
+  }
+
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -75%;
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(
+      120deg,
+      transparent,
+      rgba(255, 255, 255, 0.25),
+      transparent
+    );
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+
+  .btn-primary:hover:not(:disabled)::after {
+    opacity: 1;
+    animation: btn-shine-sweep 0.6s var(--ease-out-expo) forwards;
+  }
+}
+
+/* 6. Progress bar ---------------------------------------------- */
+@keyframes progress-gradient {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--elevated);
+  overflow: hidden;
+}
+
+.progress-bar > * {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+  background-size: 200% 100%;
+  transition: width 0.5s var(--ease-out-expo);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress-bar > * {
+    animation: progress-gradient 2s linear infinite;
+  }
+}
+
+/* 7. Chip enter / exit ----------------------------------------- */
+@keyframes chip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes chip-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.chip-enter {
+  animation: chip-enter 0.25s var(--ease-out-expo) forwards;
+}
+
+.chip-exit {
+  animation: chip-exit 0.2s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-enter,
+  .chip-exit {
+    animation: none;
+  }
+}
+
+/* 8. Number counter -------------------------------------------- */
+.count-up {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  transition: all 0.4s var(--ease-out-expo);
+  display: inline-block;
+}
+
+/* 9. Gradient border ------------------------------------------- */
+.gradient-border {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden; /* clips pseudo-element */
+}
+
+.gradient-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px; /* border thickness */
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  background-size: 200% 200%;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gradient-border-spin {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  .gradient-border::before {
+    animation: gradient-border-spin 3s linear infinite;
+  }
+}
+
+/* 10. Tooltip enter -------------------------------------------- */
+@keyframes tooltip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.tooltip-enter {
+  animation: tooltip-enter 120ms var(--ease-out-expo) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-enter {
+    animation: none;
+  }
+}
+
+/* 11. Bottom sheet mobile -------------------------------------- */
+dialog.bottom-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
+  max-height: 85dvh;
+  width: 100%;
+  max-width: 100%;
+  border: none;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.bottom-sheet::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0.5;
+  margin: 10px auto 4px;
+  flex-shrink: 0;
+}
+
+dialog.bottom-sheet::backdrop {
+  background: rgba(6, 9, 18, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes bottom-sheet-up {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  dialog.bottom-sheet[open] {
+    animation: bottom-sheet-up 0.35s var(--ease-out-expo) forwards;
+  }
+}
+
+/* 12. Enhanced scrollbar (evidence drawer) --------------------- */
+.themed-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.themed-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.themed-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.themed-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.themed-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* 13. Stat card pulse ------------------------------------------ */
+@keyframes stat-pulse-bg {
+  0%, 100% { background-color: transparent; }
+  50%      { background-color: rgba(99, 102, 241, 0.06); }
+}
+
+.stat-pulse {
+  border-radius: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stat-pulse {
+    animation: stat-pulse-bg 2.5s ease-in-out infinite;
+  }
+}
+
+/* 14. Timeline connector --------------------------------------- */
+.timeline-connector {
+  position: relative;
+  padding-left: 28px;
+}
+
+.timeline-connector::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--primary) 0%,
+    var(--violet) 50%,
+    var(--accent) 100%
+  );
+  border-radius: 999px;
+}
+
+.timeline-connector::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+
+@keyframes timeline-dot-ping {
+  0%   { box-shadow: 0 0 0 3px var(--surface); }
+  70%  { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+  100% { box-shadow: 0 0 0 3px var(--surface); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .timeline-connector::after {
+    animation: timeline-dot-ping 2s ease-in-out infinite;
+  }
+}
+
+/* 15. Improved skeleton shimmer -------------------------------- */
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    color-mix(in srgb, var(--elevated) 85%, var(--violet) 15%) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+}
+
+/* 16. Evidence drawer slide-in & mobile drag handle ------------ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes drawer-slide-right {
+    from {
+      opacity: 0;
+      transform: translateX(36px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes drawer-slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(48px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  dialog.evidence-drawer[open] {
+    animation: drawer-slide-up 250ms var(--ease-out-expo) forwards;
+  }
+
+  @media (min-width: 640px) {
+    dialog.evidence-drawer[open] {
+      animation: drawer-slide-right 250ms var(--ease-out-expo) forwards;
+    }
+  }
+}
+
+/* 17. Print / PDF export styling ------------------------------- */
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --elevated: #f8fafc;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --glass-bg: #ffffff;
+    --glass-border: #cbd5e1;
+    --card-shadow: none;
+  }
+
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .glass-card,
+  .glass-card-elevated {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}

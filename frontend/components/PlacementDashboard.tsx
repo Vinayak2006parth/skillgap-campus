@@ -1,17 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { Award, BookOpen, CheckCircle2, Plus, Users, X } from "lucide-react";
+import {
+  Award,
+  BookOpen,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  Database,
+  Plus,
+  RefreshCw,
+  Trophy,
+  X,
+} from "lucide-react";
 import { fetchCampusReport, submitConsentedSurvey } from "@/lib/api";
 import type { CampusReportResponse } from "@/lib/types";
 import { TiltCard } from "./TiltCard";
@@ -23,18 +36,45 @@ interface PlacementDashboardProps {
   defaultCity: string;
 }
 
+function CountUpPercent({ value }: { value: number }) {
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    const duration = 700;
+    const start = performance.now();
+    const tick = (now: number) => {
+      if (reduced) {
+        setDisplay(value);
+        return;
+      }
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(Number((value * eased).toFixed(1)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+
+  return <span className="tabular-nums count-up mt-1 text-2xl font-bold">{display}%</span>;
+}
+
 export function PlacementDashboard({
   roles,
   branches,
   defaultRole,
   defaultCity,
 }: PlacementDashboardProps) {
+  const chartUid = useId().replace(/:/g, "");
   const [branch, setBranch] = useState("ALL");
   const [role, setRole] = useState(defaultRole);
   const [includeSample, setIncludeSample] = useState(true);
   const [report, setReport] = useState<CampusReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [scheduledWorkshops, setScheduledWorkshops] = useState<Record<string, boolean>>({});
 
   // Anonymous consented survey state
   const [surveyBranch, setSurveyBranch] = useState(branches[0] || "CSE");
@@ -107,7 +147,7 @@ export function PlacementDashboard({
       });
       setSurveyMsg(`Saved anonymous profile (${res.student_id}, is_sample=false). Dashboard updated!`);
       setConsent(false);
-      await loadReport();
+      loadReport();
     } catch (err) {
       setSurveyErr(err instanceof Error ? err.message : "Survey submission failed.");
     } finally {
@@ -121,6 +161,15 @@ export function PlacementDashboard({
     lackingPct: Number((g.lacking_share * 100).toFixed(1)),
     demandPct: Number((g.demand_share * 100).toFixed(1)),
   }));
+
+  // Rank branches by avg_match_score for the Campus Readiness Leaderboard
+  const rankedBranches = useMemo(() => {
+    const list = [...(report?.branch_breakdown || [])];
+    list.sort((a, b) => b.avg_match_score - a.avg_match_score);
+    const rankMap = new Map<string, number>();
+    list.forEach((b, i) => rankMap.set(b.branch, i + 1));
+    return rankMap;
+  }, [report]);
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 sm:px-6">
@@ -148,7 +197,10 @@ export function PlacementDashboard({
             ))}
           </select>
 
-          <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-medium" style={{ borderColor: "var(--border)", background: "var(--surface)" }}>
+          <label
+            className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-medium"
+            style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+          >
             <input
               type="checkbox"
               checked={includeSample}
@@ -175,8 +227,12 @@ export function PlacementDashboard({
                 : "rgba(251, 191, 36, 0.35)",
           }}
         >
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5">
+            {report.is_cached ? (
+              <Database className="h-4 w-4 shrink-0 animate-pulse text-amber-400" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-emerald-400" aria-hidden="true" />
+            )}
             <span>
               <strong>Cohort Data Source:</strong> {report.data_label}
             </span>
@@ -187,8 +243,13 @@ export function PlacementDashboard({
         </div>
       )}
 
-      {/* Branch Filter Tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by branch">
+      {/* Branch Filter Tabs with sliding layout pill */}
+      <div
+        className="inline-flex flex-wrap gap-1.5 rounded-2xl border p-1.5"
+        role="tablist"
+        aria-label="Filter by branch"
+        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+      >
         {["ALL", ...branches].map((b) => {
           const active = branch === b;
           return (
@@ -198,14 +259,18 @@ export function PlacementDashboard({
               role="tab"
               aria-selected={active}
               onClick={() => setBranch(b)}
-              className="min-h-[40px] cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
-              style={
-                active
-                  ? { background: "var(--brand-gradient)", color: "#ffffff" }
-                  : { background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }
-              }
+              className="relative min-h-[38px] cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
+              style={{ color: active ? "#ffffff" : "var(--text)" }}
             >
-              {b === "ALL" ? "All Branches" : b}
+              {active && (
+                <motion.span
+                  layoutId="branch-tab-pill"
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  className="absolute inset-0 rounded-full"
+                  style={{ background: "var(--brand-gradient)" }}
+                />
+              )}
+              <span className="relative z-10">{b === "ALL" ? "All Branches" : b}</span>
             </button>
           );
         })}
@@ -233,19 +298,53 @@ export function PlacementDashboard({
 
       {!loading && report && (
         <>
-          {/* Branch Summary TiltCards */}
+          {/* Branch Summary TiltCards with Campus Readiness Leaderboard Ranks */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {report.branch_breakdown.map((b) => (
-              <TiltCard key={b.branch} className="p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                  {b.branch}
-                </p>
-                <p className="tabular-nums mt-1 text-2xl font-bold">{b.avg_match_score}%</p>
-                <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Avg match · n={b.student_count} ({b.real_count} real)
-                </p>
-              </TiltCard>
-            ))}
+            {report.branch_breakdown.map((b) => {
+              const rank = rankedBranches.get(b.branch) || 0;
+              const healthColor =
+                b.avg_match_score >= 50
+                  ? "var(--success)"
+                  : b.avg_match_score >= 25
+                    ? "var(--warning)"
+                    : "var(--danger)";
+              return (
+                <TiltCard key={b.branch} className="p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+                      {b.branch}
+                    </p>
+                    {rank > 0 && (
+                      <span
+                        className="tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                        style={
+                          rank === 1
+                            ? { background: "rgba(52, 211, 153, 0.18)", color: "var(--success)" }
+                            : { background: "rgba(99, 102, 241, 0.14)", color: "var(--muted)" }
+                        }
+                      >
+                        {rank === 1 && <Trophy className="h-2.5 w-2.5" aria-hidden="true" />}#{rank}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1">
+                    <CountUpPercent value={b.avg_match_score} />
+                  </div>
+                  <p className="text-xs" style={{ color: "var(--muted)" }}>
+                    Avg match · n={b.student_count} ({b.real_count} real)
+                  </p>
+                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--surface)" }}>
+                    <div
+                      className="h-full rounded-full transition-all duration-700"
+                      style={{
+                        width: `${Math.min(100, Math.max(8, b.avg_match_score))}%`,
+                        background: healthColor,
+                      }}
+                    />
+                  </div>
+                </TiltCard>
+              );
+            })}
           </div>
 
           {/* Chart + Workshops */}
@@ -253,7 +352,7 @@ export function PlacementDashboard({
             <section className="glass-card p-5 sm:p-6 lg:col-span-6">
               <h3 className="text-xl font-bold">Top Campus Skill Gaps</h3>
               <p className="text-sm" style={{ color: "var(--muted)" }}>
-                Workshop Priority = (% students lacking skill) × (market demand share).
+                Workshop Priority = (% students lacking skill) × (market demand share). Dashed line marks critical threshold (25).
               </p>
 
               {chartData.length === 0 ? (
@@ -263,22 +362,42 @@ export function PlacementDashboard({
                 </p>
               ) : (
                 <div
-                  className="mt-4 h-[340px] w-full"
+                  className="mt-4 h-[350px] w-full"
                   role="img"
                   aria-label="Campus skill gap priority chart"
                 >
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData} layout="vertical" margin={{ left: 8, right: 18 }}>
+                      <defs>
+                        <linearGradient id={`${chartUid}-high`} x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#E11D48" />
+                          <stop offset="100%" stopColor="#FB7185" />
+                        </linearGradient>
+                        <linearGradient id={`${chartUid}-med`} x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#D97706" />
+                          <stop offset="100%" stopColor="#FBBF24" />
+                        </linearGradient>
+                        <linearGradient id={`${chartUid}-low`} x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#10B981" />
+                          <stop offset="100%" stopColor="#34D399" />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
                       <XAxis type="number" stroke="var(--muted)" fontSize={12} />
                       <YAxis type="category" dataKey="skill" width={110} stroke="var(--text)" fontSize={12} />
+                      <ReferenceLine
+                        x={25}
+                        stroke="var(--danger)"
+                        strokeDasharray="4 4"
+                        label={{ value: "Critical (25)", fill: "#F87171", fontSize: 10, position: "top" }}
+                      />
                       <Tooltip
                         content={({ active, payload }) => {
                           if (!active || !payload?.length) return null;
                           const d = payload[0].payload;
                           return (
                             <div
-                              className="rounded-xl border px-3 py-2 text-xs shadow-lg"
+                              className="tooltip-enter rounded-xl border px-3 py-2 text-xs shadow-lg"
                               style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
                             >
                               <p className="font-semibold">{d.skill}</p>
@@ -290,11 +409,22 @@ export function PlacementDashboard({
                           );
                         }}
                       />
-                      <Bar dataKey="priority" radius={[0, 8, 8, 0]}>
+                      <Bar
+                        dataKey="priority"
+                        radius={[0, 8, 8, 0]}
+                        isAnimationActive={true}
+                        animationDuration={800}
+                      >
                         {chartData.map((entry) => (
                           <Cell
                             key={entry.skill}
-                            fill={entry.priority >= 25 ? "#F87171" : entry.priority >= 12 ? "#FBBF24" : "#34D399"}
+                            fill={
+                              entry.priority >= 25
+                                ? `url(#${chartUid}-high)`
+                                : entry.priority >= 12
+                                  ? `url(#${chartUid}-med)`
+                                  : `url(#${chartUid}-low)`
+                            }
                           />
                         ))}
                       </Bar>
@@ -315,40 +445,88 @@ export function PlacementDashboard({
               </p>
 
               <div className="mt-4 space-y-3">
-                {report.workshops.map((w) => (
-                  <article
-                    key={w.title}
-                    className="interactive-card rounded-xl border p-4"
-                    style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-bold">{w.title}</h4>
-                        <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
-                          {w.suggested_duration} · {w.recommended_format}
-                        </p>
+                {report.workshops.map((w) => {
+                  const accentColor =
+                    w.priority_score >= 25
+                      ? "var(--danger)"
+                      : w.priority_score >= 12
+                        ? "var(--warning)"
+                        : "var(--success)";
+                  const isScheduled = Boolean(scheduledWorkshops[w.title]);
+                  return (
+                    <article
+                      key={w.title}
+                      className="interactive-card rounded-xl border border-l-4 p-4"
+                      style={{
+                        background: "var(--elevated)",
+                        borderColor: "var(--border)",
+                        borderLeftColor: accentColor,
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-sm font-bold">{w.title}</h4>
+                          <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
+                            {w.suggested_duration} · {w.recommended_format}
+                          </p>
+                        </div>
+                        <span
+                          className="tabular-nums shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          style={{
+                            background: "rgba(99, 102, 241, 0.18)",
+                            color: "var(--primary-hover)",
+                          }}
+                        >
+                          Score {w.priority_score}
+                        </span>
                       </div>
-                      <span
-                        className="tabular-nums shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                        style={{
-                          background: "rgba(99, 102, 241, 0.18)",
-                          color: "var(--primary-hover)",
-                        }}
-                      >
-                        Score {w.priority_score}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-3 text-xs" style={{ color: "var(--muted)" }}>
-                      <span className="tabular-nums">
-                        <strong style={{ color: "var(--danger)" }}>{w.lacking_percent}%</strong> of students lack{" "}
-                        {w.target_skill}
-                      </span>
-                      <span className="tabular-nums">
-                        <strong style={{ color: "var(--accent)" }}>{w.demand_percent}%</strong> employer demand
-                      </span>
-                    </div>
-                  </article>
-                ))}
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-3 text-xs" style={{ color: "var(--muted)" }}>
+                          <span className="tabular-nums">
+                            <strong style={{ color: "var(--danger)" }}>{w.lacking_percent}%</strong> lack{" "}
+                            {w.target_skill}
+                          </span>
+                          <span className="tabular-nums">
+                            <strong style={{ color: "var(--accent)" }}>{w.demand_percent}%</strong> demand
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setScheduledWorkshops((prev) => ({
+                              ...prev,
+                              [w.title]: !prev[w.title],
+                            }))
+                          }
+                          className="btn-secondary flex min-h-[32px] items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+                          style={
+                            isScheduled
+                              ? {
+                                  borderColor: "var(--success)",
+                                  background: "rgba(52, 211, 153, 0.14)",
+                                  color: "var(--success)",
+                                }
+                              : undefined
+                          }
+                        >
+                          {isScheduled ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Draft Scheduled</span>
+                            </>
+                          ) : (
+                            <>
+                              <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Schedule Workshop</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -433,35 +611,51 @@ export function PlacementDashboard({
                   </button>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {surveySkills.map((sk) => (
-                    <span
-                      key={sk}
-                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-white"
-                      style={{ background: "var(--primary)" }}
-                    >
-                      {sk}
-                      <button
-                        type="button"
-                        onClick={() => setSurveySkills(surveySkills.filter((x) => x !== sk))}
-                        aria-label={`Remove ${sk}`}
-                        className="cursor-pointer rounded-full p-0.5 hover:bg-white/20"
+                <div className="mt-2.5 flex min-h-[30px] flex-wrap gap-1.5">
+                  <AnimatePresence mode="popLayout">
+                    {surveySkills.map((sk) => (
+                      <motion.span
+                        key={sk}
+                        layout
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.75 }}
+                        transition={{ duration: 0.18 }}
+                        className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-white"
+                        style={{ background: "var(--primary)" }}
                       >
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </span>
-                  ))}
+                        {sk}
+                        <button
+                          type="button"
+                          onClick={() => setSurveySkills(surveySkills.filter((x) => x !== sk))}
+                          aria-label={`Remove ${sk}`}
+                          className="cursor-pointer rounded-full p-0.5 hover:bg-white/20"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </motion.span>
+                    ))}
+                  </AnimatePresence>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-12">
-                <label className="flex cursor-pointer items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                    className="h-4 w-4 accent-indigo-500"
-                  />
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs">
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors"
+                    style={{
+                      background: consent ? "var(--primary)" : "var(--surface)",
+                      borderColor: consent ? "var(--primary)" : "var(--border)",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => setConsent(e.target.checked)}
+                      className="sr-only"
+                    />
+                    {consent && <Check className="h-3.5 w-3.5 text-white" aria-hidden="true" />}
+                  </span>
                   <span>
                     I consent to anonymously store my branch, target role, and skill list for campus
                     workshop planning.
@@ -483,12 +677,25 @@ export function PlacementDashboard({
                 {surveyErr}
               </p>
             )}
-            {surveyMsg && (
-              <p className="mt-3 flex items-center gap-1.5 text-xs" style={{ color: "var(--success)" }}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                {surveyMsg}
-              </p>
-            )}
+            <AnimatePresence>
+              {surveyMsg && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92, y: 6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 320, damping: 22 }}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium"
+                  style={{
+                    background: "rgba(52, 211, 153, 0.12)",
+                    borderColor: "rgba(52, 211, 153, 0.35)",
+                    color: "var(--success)",
+                  }}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{surveyMsg}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </section>
         </>
       )}

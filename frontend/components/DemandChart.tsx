@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -25,12 +25,14 @@ interface ChartDatum {
   mentionCount: number;
   totalPostings: number;
   status: "covered" | "high_gap" | "medium_gap";
-  color: string;
+  gradientKey: "covered" | "high" | "medium";
   raw: SkillDemandItem;
 }
 
 export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChartProps) {
+  const uid = useId().replace(/:/g, "");
   const [hoveredSkill, setHoveredSkill] = useState<string | null>(null);
+  const [clickPulse, setClickPulse] = useState(false);
 
   const coveredSet = useMemo(
     () => new Set(coveredSkills.map((s) => s.toLowerCase())),
@@ -43,13 +45,13 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
         const isCovered = coveredSet.has(item.skill.toLowerCase());
         const pct = Number((item.demand_share * 100).toFixed(1));
         let status: ChartDatum["status"] = "medium_gap";
-        let color = "#FBBF24";
+        let gradientKey: ChartDatum["gradientKey"] = "medium";
         if (isCovered) {
           status = "covered";
-          color = "#34D399";
+          gradientKey = "covered";
         } else if (pct >= 20) {
           status = "high_gap";
-          color = "#F87171";
+          gradientKey = "high";
         }
         return {
           skill: item.skill,
@@ -57,7 +59,7 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
           mentionCount: item.mention_count,
           totalPostings: item.total_postings,
           status,
-          color,
+          gradientKey,
           raw: item,
         };
       }),
@@ -69,8 +71,21 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
     return `Top market skills ranked by weighted demand share: ${top3}. Click any bar to inspect the underlying postings.`;
   }, [data]);
 
+  const handleBarClick = (datum?: ChartDatum) => {
+    if (!datum?.raw) return;
+    setClickPulse(true);
+    setTimeout(() => setClickPulse(false), 320);
+    onSelectSkill(datum.raw);
+  };
+
   return (
-    <div className="glass-card p-5 sm:p-6">
+    <div
+      className="glass-card p-5 transition-all duration-300 sm:p-6"
+      style={{
+        borderColor: clickPulse ? "var(--accent)" : undefined,
+        boxShadow: clickPulse ? "0 0 0 1px var(--accent), 0 0 24px rgba(34,211,238,0.28)" : undefined,
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-xl font-bold">Market Skill Demand (Top 15)</h3>
@@ -81,15 +96,15 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#34D399]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300" aria-hidden="true" />
             <span>Covered</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#F87171]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-rose-500 to-red-400" aria-hidden="true" />
             <span>High-Priority Gap</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#FBBF24]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-300" aria-hidden="true" />
             <span>Medium Gap</span>
           </span>
         </div>
@@ -109,6 +124,21 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
             margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
             onMouseLeave={() => setHoveredSkill(null)}
           >
+            <defs>
+              <linearGradient id={`${uid}-covered`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#10B981" stopOpacity={0.88} />
+                <stop offset="100%" stopColor="#34D399" stopOpacity={1} />
+              </linearGradient>
+              <linearGradient id={`${uid}-high`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#E11D48" stopOpacity={0.88} />
+                <stop offset="100%" stopColor="#FB7185" stopOpacity={1} />
+              </linearGradient>
+              <linearGradient id={`${uid}-medium`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#D97706" stopOpacity={0.88} />
+                <stop offset="100%" stopColor="#FBBF24" stopOpacity={1} />
+              </linearGradient>
+            </defs>
+
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
             <XAxis
               type="number"
@@ -120,7 +150,7 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
             <YAxis
               type="category"
               dataKey="skill"
-              width={118}
+              width={122}
               stroke="var(--text)"
               fontSize={12}
               tickLine={false}
@@ -132,7 +162,7 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
                 const d = payload[0].payload as ChartDatum;
                 return (
                   <div
-                    className="rounded-xl border px-3.5 py-2.5 text-xs shadow-xl"
+                    className="tooltip-enter rounded-xl border px-3.5 py-2.5 text-xs shadow-xl"
                     style={{
                       background: "var(--elevated)",
                       borderColor: "var(--border)",
@@ -148,7 +178,7 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
                       postings ({d.demandPct}%)
                     </p>
                     <p className="mt-1 text-[11px]" style={{ color: "var(--accent)" }}>
-                      Click bar to inspect postings
+                      Click bar to inspect postings →
                     </p>
                   </div>
                 );
@@ -158,22 +188,28 @@ export function DemandChart({ skills, coveredSkills, onSelectSkill }: DemandChar
               dataKey="demandPct"
               radius={[0, 8, 8, 0]}
               cursor="pointer"
-              onClick={(entry) => {
-                const datum = entry as unknown as ChartDatum;
-                if (datum?.raw) onSelectSkill(datum.raw);
-              }}
+              isAnimationActive={true}
+              animationBegin={0}
+              animationDuration={800}
+              animationEasing="ease-out"
+              onClick={(entry) => handleBarClick(entry as unknown as ChartDatum)}
               onMouseEnter={(entry) => {
                 const datum = entry as unknown as ChartDatum;
                 if (datum?.skill) setHoveredSkill(datum.skill);
               }}
             >
-              {data.map((entry) => (
-                <Cell
-                  key={entry.skill}
-                  fill={entry.color}
-                  fillOpacity={hoveredSkill && hoveredSkill !== entry.skill ? 0.6 : 0.95}
-                />
-              ))}
+              {data.map((entry) => {
+                const isHovered = hoveredSkill === entry.skill;
+                return (
+                  <Cell
+                    key={entry.skill}
+                    fill={`url(#${uid}-${entry.gradientKey})`}
+                    fillOpacity={hoveredSkill && !isHovered ? 0.38 : 1}
+                    stroke={isHovered ? "var(--accent)" : "transparent"}
+                    strokeWidth={isHovered ? 1.5 : 0}
+                  />
+                );
+              })}
             </Bar>
           </BarChart>
         </ResponsiveContainer>

@@ -46,3 +46,11 @@ Log of AI tools used during the hackathon, what was generated, and what was revi
   - Final `README.md` covering problem, Scrapingdog endpoints, architecture, local setup, evaluation, and AI disclosure.
 - **What we reviewed / changed:**
   - Verified `.gitignore` excludes `.env`, caches, and local SQLite DB before committing.
+
+## Phase 7 — UI/UX Polish & Feature Expansion
+- **Tool:** Antigravity AI coding assistant
+- **What was generated:**
+  - Upgraded visual design and micro-interactions across `globals.css`, `Navbar.tsx`, `StudentForm.tsx`, `MatchScoreRing.tsx`, `DemandChart.tsx`, `EvidenceDrawer.tsx`, `RoadmapTimeline.tsx`, `ResultsView.tsx`, `PlacementDashboard.tsx`, and `app/page.tsx`.
+  - Added **Side-by-Side Role Comparison** (`RoleCompareView.tsx`), **Custom Role & City input**, **Browser-side Resume Skill Auto-Detect**, **Interactive 30-Day Task Checklist** (persisted in `localStorage`), **Bookmarkable Share Links**, **Print/PDF Report Export**, and **Campus Readiness Leaderboard** rankings.
+- **What we reviewed / changed:**
+  - Verified `eslint .`, `next build`, `pytest backend/tests/test_api.py`, and `eval/evaluate.py` after all frontend upgrades.
