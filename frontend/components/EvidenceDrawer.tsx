@@ -158,14 +158,14 @@ export function EvidenceDrawer({ skillItem, skillRank, onClose }: EvidenceDrawer
             <div className="mt-3">
               <div className="flex items-center justify-between text-xs">
                 <span style={{ color: "var(--muted)" }}>
-                  Appears in{" "}
+                  Mentioned in{" "}
                   <strong className="tabular-nums" style={{ color: "var(--text)" }}>
                     {skillItem.mention_count} of {skillItem.total_postings}
                   </strong>{" "}
-                  postings
+                  jobs
                 </span>
                 <span className="tabular-nums font-bold" style={{ color: severity.color }}>
-                  {demandPct}% weighted demand
+                  {demandPct}% job demand
                 </span>
               </div>
               <div className="progress-bar mt-1.5">
@@ -199,7 +199,7 @@ export function EvidenceDrawer({ skillItem, skillRank, onClose }: EvidenceDrawer
                           : { background: "rgba(251, 191, 36, 0.16)", color: "var(--warning)" }
                       }
                     >
-                      {isRequired ? "Required (1.0)" : "Nice-to-have (0.5)"}
+                      {isRequired ? "Must-Have" : "Bonus Skill"}
                     </span>
                   </div>
 

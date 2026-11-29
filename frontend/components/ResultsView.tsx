@@ -193,8 +193,7 @@ export function ResultsView({
             className="rounded-full border px-3 py-1 text-xs"
             style={{ borderColor: "var(--border)", color: "var(--muted)" }}
           >
-            n = <span className="tabular-nums font-semibold">{result.total_postings}</span> postings ·{" "}
-            {result.extraction_mode === "gemini" ? "Gemini Flash" : "Deterministic Extractor"}
+            Based on <span className="tabular-nums font-semibold">{result.total_postings}</span> real jobs
           </span>
         </div>
 
@@ -283,12 +282,22 @@ export function ResultsView({
           <div className="flex flex-col items-center text-center">
             <MatchScoreRing score={result.match_score} />
             <p className="mt-4 text-sm" style={{ color: "var(--muted)" }}>
-              Weighted overlap of your{" "}
+              How well your{" "}
               <span className="tabular-nums font-semibold" style={{ color: "var(--text)" }}>
                 {result.student_skills.length}
               </span>{" "}
-              skills against the top-15 employer requirements for{" "}
-              <strong style={{ color: "var(--text)" }}>{result.role}</strong>.
+              skills match what employers ask for in{" "}
+              <strong style={{ color: "var(--text)" }}>{result.role}</strong> jobs.
+            </p>
+            <p
+              className="mt-2 rounded-xl px-3 py-2 text-xs font-medium"
+              style={{ background: "var(--elevated)", color: "var(--accent)" }}
+            >
+              {result.match_score >= 70
+                ? "You're job-ready! Start applying to the companies listed below."
+                : result.match_score >= 40
+                  ? "Solid base! Follow the 30-day plan below to close your top gaps."
+                  : "Great start! Learning the top 3 missing skills below will boost your match fast."}
             </p>
           </div>
 

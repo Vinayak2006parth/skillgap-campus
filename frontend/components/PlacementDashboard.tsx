@@ -146,7 +146,7 @@ export function PlacementDashboard({
         skills: surveySkills,
         consent: true,
       });
-      setSurveyMsg(`Saved anonymous profile (${res.student_id}, is_sample=false). Dashboard updated!`);
+      setSurveyMsg(`Saved anonymously (${res.student_id}). Your profile is now live in the campus report!`);
       setConsent(false);
       loadReport();
     } catch (err) {
@@ -332,7 +332,7 @@ export function PlacementDashboard({
                     <CountUpPercent value={b.avg_match_score} />
                   </div>
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
-                    Avg match · n={b.student_count} ({b.real_count} real)
+                    Avg match · {b.student_count} students ({b.real_count} surveys)
                   </p>
                   <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--surface)" }}>
                     <div
@@ -539,8 +539,7 @@ export function PlacementDashboard({
               <h3 className="text-xl font-bold">Anonymous Student Skill Survey</h3>
             </div>
             <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-              Contribute real campus skill profiles (<code className="tabular-nums">is_sample=false</code>).
-              Zero PII is collected—no names, emails, or phone numbers.
+              Share your skills anonymously to improve your college&apos;s workshop plan. Zero personal details are collected (no names, emails, or phone numbers).
             </p>
 
             <form onSubmit={handleSurveySubmit} className="mt-4 grid gap-4 md:grid-cols-12">

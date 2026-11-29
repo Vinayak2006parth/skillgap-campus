@@ -57,24 +57,22 @@ export function Navbar({
     id: AppView;
     label: string;
     icon: React.ReactNode;
-    disabled?: boolean;
     showDot?: boolean;
   }[] = [
-    { id: "form", label: "Skill Input", icon: <Compass className="h-4 w-4" aria-hidden="true" /> },
-    { id: "finder", label: "Find Best Role", icon: <Sparkles className="h-4 w-4" aria-hidden="true" /> },
-    { id: "internships", label: "2nd/3rd Yr Internships", icon: <GraduationCap className="h-4 w-4" aria-hidden="true" /> },
-    {
-      id: "results",
-      label: "Market & Roadmap",
-      icon: <Radar className="h-4 w-4" aria-hidden="true" />,
-      disabled: !hasResults,
-      showDot: hasResults && hasUnseenResults && activeView !== "results",
-    },
-    {
-      id: "compare",
-      label: "Compare Roles",
-      icon: <Columns2 className="h-4 w-4" aria-hidden="true" />,
-    },
+    { id: "form", label: "Analyzer", icon: <Compass className="h-4 w-4" aria-hidden="true" /> },
+    { id: "finder", label: "Best Role", icon: <Sparkles className="h-4 w-4" aria-hidden="true" /> },
+    { id: "internships", label: "Internships", icon: <GraduationCap className="h-4 w-4" aria-hidden="true" /> },
+    ...(hasResults
+      ? [
+          {
+            id: "results" as AppView,
+            label: "My Results",
+            icon: <Radar className="h-4 w-4" aria-hidden="true" />,
+            showDot: hasUnseenResults && activeView !== "results",
+          },
+        ]
+      : []),
+    { id: "compare", label: "Compare", icon: <Columns2 className="h-4 w-4" aria-hidden="true" /> },
     { id: "campus", label: "Placement Cell", icon: <Building2 className="h-4 w-4" aria-hidden="true" /> },
   ];
 
@@ -112,7 +110,7 @@ export function Navbar({
 
         <nav
           aria-label="Primary views"
-          className="flex items-center gap-1 rounded-2xl border p-1 sm:gap-1.5"
+          className="themed-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border p-1 sm:gap-1.5"
           style={{
             background: "var(--surface)",
             borderColor: "var(--border)",
@@ -124,10 +122,9 @@ export function Navbar({
               <button
                 key={item.id}
                 type="button"
-                disabled={item.disabled}
                 onClick={() => onNavigate(item.id)}
                 title={item.label}
-                className="relative flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors sm:px-3.5 sm:text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                className="relative flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 sm:text-sm"
                 style={{
                   color: active ? "#ffffff" : "var(--text)",
                 }}
@@ -145,7 +142,7 @@ export function Navbar({
                 )}
                 <span className="relative z-10 flex items-center gap-1.5">
                   {item.icon}
-                  <span className="hidden md:inline">{item.label}</span>
+                  <span>{item.label}</span>
                 </span>
                 {item.showDot && (
                   <span

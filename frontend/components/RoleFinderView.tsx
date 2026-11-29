@@ -140,11 +140,20 @@ export function RoleFinderView({
             placeholder="Add more skills to refine your role match..."
           />
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {skills.length === 0 ? (
-              <span className="text-xs" style={{ color: "var(--warning)" }}>
-                Add at least one skill above to discover your best-fitting role and matching jobs.
-              </span>
+              <>
+                <span className="text-xs" style={{ color: "var(--warning)" }}>
+                  Add at least one skill above to find your best role, or
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeSkills(["HTML", "CSS", "JavaScript", "Python"])}
+                  className="btn-secondary px-2.5 py-1 text-xs font-semibold"
+                >
+                  + Add Starter Skills
+                </button>
+              </>
             ) : (
               skills.map((sk) => (
                 <span
@@ -210,8 +219,8 @@ export function RoleFinderView({
                 >
                   <Database className="h-3 w-3" aria-hidden="true" />
                   {activeRole.market_backed
-                    ? `${activeRole.total_postings} live postings`
-                    : "Skill blueprint fit"}
+                    ? `Based on ${activeRole.total_postings} live jobs`
+                    : "Based on skill guide"}
                 </span>
               </div>
 

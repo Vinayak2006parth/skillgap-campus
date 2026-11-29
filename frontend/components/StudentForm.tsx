@@ -136,6 +136,7 @@ export function StudentForm({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [suggestionTab, setSuggestionTab] = useState<SuggestionTab>("Role Fit");
+  const [showAllSkillCategories, setShowAllSkillCategories] = useState(false);
 
   const addSkill = (raw: string) => {
     const clean = raw.trim();
@@ -376,7 +377,7 @@ export function StudentForm({
               <div>
                 <h2 className="text-xl font-bold">Student Career Radar</h2>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Choose from {roles.length} tech roles or type a custom role &amp; city in India.
+                  1. Pick Branch &amp; City → 2. Add Skills or Resume → 3. Get Match &amp; 30-Day Plan
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -397,7 +398,7 @@ export function StudentForm({
                   style={{ borderColor: "rgba(139, 92, 246, 0.45)" }}
                 >
                   <Wand2 className="h-3.5 w-3.5 text-violet-400" aria-hidden="true" />
-                  <span>Load Jaipur CSE Demo</span>
+                  <span>Try Sample Profile</span>
                 </button>
               </div>
             </div>
@@ -814,11 +815,20 @@ export function StudentForm({
               )}
 
               {/* Animated Skill Chips */}
-              <div className="mt-3 flex min-h-[34px] flex-wrap gap-2" aria-label="Selected skills">
+              <div className="mt-3 flex min-h-[34px] flex-wrap items-center gap-2" aria-label="Selected skills">
                 {skills.length === 0 ? (
-                  <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    No skills added yet—start typing above or pick from suggested tracks below.
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>
+                      No skills added yet—type above, upload your resume, or
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeSkills(rolePreferredSkills.slice(0, 4))}
+                      className="btn-secondary px-2.5 py-1 text-xs font-semibold"
+                    >
+                      + Add 4 Starter Skills
+                    </button>
+                  </div>
                 ) : (
                   <AnimatePresence mode="popLayout">
                     {skills.map((skill) => (
@@ -847,7 +857,7 @@ export function StudentForm({
                 )}
               </div>
 
-              {/* Expanded Suggested Skills Area with Track Tabs */}
+              {/* Clean Suggested Skills Area (expandable categories) */}
               <div
                 className="mt-4 rounded-xl border p-3.5"
                 style={{ background: "var(--surface)", borderColor: "var(--border)" }}
@@ -858,34 +868,44 @@ export function StudentForm({
                     style={{ color: "var(--muted)" }}
                   >
                     <Layers className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
-                    Suggested Skills — {suggestionTab === "Role Fit" ? role || "Target Role" : suggestionTab}
+                    Quick Add for {suggestionTab === "Role Fit" ? role || "Target Role" : suggestionTab}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSkillCategories((v) => !v)}
+                    className="cursor-pointer text-[11px] font-medium hover:underline"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    {showAllSkillCategories ? "Hide categories" : "More skill categories"}
+                  </button>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {(["Role Fit", ...SKILL_CATEGORIES] as SuggestionTab[]).map((tab) => {
-                    const active = suggestionTab === tab;
-                    return (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setSuggestionTab(tab)}
-                        className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
-                        style={
-                          active
-                            ? { background: "var(--brand-gradient)", color: "#ffffff" }
-                            : {
-                                background: "var(--elevated)",
-                                color: "var(--muted)",
-                                border: "1px solid var(--border)",
-                              }
-                        }
-                      >
-                        {tab === "Role Fit" ? `★ ${role || "Role"} Fit` : tab}
-                      </button>
-                    );
-                  })}
-                </div>
+                {showAllSkillCategories && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {(["Role Fit", ...SKILL_CATEGORIES] as SuggestionTab[]).map((tab) => {
+                      const active = suggestionTab === tab;
+                      return (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setSuggestionTab(tab)}
+                          className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                          style={
+                            active
+                              ? { background: "var(--brand-gradient)", color: "#ffffff" }
+                              : {
+                                  background: "var(--elevated)",
+                                  color: "var(--muted)",
+                                  border: "1px solid var(--border)",
+                                }
+                          }
+                        >
+                          {tab === "Role Fit" ? `★ ${role || "Role"} Fit` : tab}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {visibleQuickChips.length === 0 ? (
@@ -929,7 +949,7 @@ export function StudentForm({
                     style={{ borderColor: "rgba(34, 211, 238, 0.5)", color: "var(--accent)" }}
                   >
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    <span>Find Best Role &amp; Jobs</span>
+                    <span>Not sure? Find Best Role</span>
                   </button>
                 )}
                 <button
@@ -938,7 +958,7 @@ export function StudentForm({
                   className="btn-primary flex min-h-[46px] items-center gap-2 px-6 py-2.5 text-sm font-semibold"
                 >
                   <Zap className="h-4 w-4 text-cyan-200" aria-hidden="true" />
-                  <span>{loading ? "Analyzing Market..." : "Analyze Skill Gap"}</span>
+                  <span>{loading ? "Checking Market..." : "Check My Skill Gap"}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>

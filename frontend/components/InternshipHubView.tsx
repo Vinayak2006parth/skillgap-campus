@@ -136,7 +136,7 @@ export function InternshipHubView({
                       />
                     )}
                     <span className="relative z-10">
-                      {yr === "2nd" ? "2nd Year (Starter)" : "3rd Year (Summer PPO)"}
+                      {yr === "2nd" ? "2nd Year (Starter)" : "3rd Year (Summer & Job Offer)"}
                     </span>
                   </button>
                 );
@@ -221,24 +221,39 @@ export function InternshipHubView({
             onAddSkill={addSkill}
             placeholder="Add your current skills (e.g. Python, DSA, React, Git, SQL)..."
           />
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {skills.map((sk) => (
-              <span
-                key={sk}
-                className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-white"
-                style={{ background: "var(--primary)" }}
-              >
-                {sk}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {skills.length === 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs" style={{ color: "var(--warning)" }}>
+                  Add your skills above to personalize internship match scores, or
+                </span>
                 <button
                   type="button"
-                  onClick={() => onChangeSkills(skills.filter((s) => s !== sk))}
-                  aria-label={`Remove ${sk}`}
-                  className="cursor-pointer rounded-full p-0.5 hover:bg-white/20"
+                  onClick={() => onChangeSkills(["HTML", "CSS", "JavaScript", "Git", "Python"])}
+                  className="btn-secondary px-2.5 py-1 text-xs font-semibold"
                 >
-                  <X className="h-3 w-3" aria-hidden="true" />
+                  + Add Starter Skills
                 </button>
-              </span>
-            ))}
+              </div>
+            ) : (
+              skills.map((sk) => (
+                <span
+                  key={sk}
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-white"
+                  style={{ background: "var(--primary)" }}
+                >
+                  {sk}
+                  <button
+                    type="button"
+                    onClick={() => onChangeSkills(skills.filter((s) => s !== sk))}
+                    aria-label={`Remove ${sk}`}
+                    className="cursor-pointer rounded-full p-0.5 hover:bg-white/20"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </span>
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -282,7 +297,7 @@ export function InternshipHubView({
                   }}
                 >
                   <Database className="h-3 w-3" aria-hidden="true" />
-                  {report.market_backed ? `${report.total_internships} intern postings` : "Foundation rubric"}
+                  {report.market_backed ? `${report.total_internships} verified internships` : "Starter skill guide"}
                 </span>
               </div>
 
