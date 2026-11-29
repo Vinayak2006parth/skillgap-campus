@@ -159,3 +159,42 @@ export interface RecommendRolesResponse {
   best_role?: RoleRecommendationItem | null;
   recommendations: RoleRecommendationItem[];
 }
+
+export interface InternshipPostingMatch {
+  job_id: string;
+  title: string;
+  company: string;
+  location: string;
+  apply_link?: string | null;
+  source: string;
+  matched_skills: string[];
+  missing_skills: string[];
+  match_percent: number;
+  has_fee_warning: boolean;
+  is_verified_title: boolean;
+}
+
+export interface InternshipTrackSummary {
+  track: string;
+  match_score: number;
+  market_backed: boolean;
+  total_internships: number;
+}
+
+export interface InternshipsResponse {
+  year: "2nd" | "3rd";
+  year_label: string;
+  track: string;
+  city: string;
+  branch: string;
+  guidance_summary: string;
+  student_skills: string[];
+  match_score: number;
+  market_backed: boolean;
+  total_internships: number;
+  covered_skills: string[];
+  missing_skills: SkillDemandItem[];
+  starter_checklist: string[];
+  track_summaries: InternshipTrackSummary[];
+  postings: InternshipPostingMatch[];
+}

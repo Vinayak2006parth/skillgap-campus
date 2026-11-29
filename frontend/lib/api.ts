@@ -1,6 +1,7 @@
 import type {
   AnalyzeResponse,
   CampusReportResponse,
+  InternshipsResponse,
   RecommendRolesResponse,
   ResumeParseResponse,
   RoadmapResponse,
@@ -113,6 +114,20 @@ export function recommendRoles(payload: {
   fetch_live_top?: boolean;
 }): Promise<RecommendRolesResponse> {
   return requestJSON<RecommendRolesResponse>("/recommend-roles", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchInternshipsHub(payload: {
+  year: "2nd" | "3rd";
+  track: string;
+  city: string;
+  branch: string;
+  skills: string[];
+  fetch_live?: boolean;
+}): Promise<InternshipsResponse> {
+  return requestJSON<InternshipsResponse>("/internships", {
     method: "POST",
     body: JSON.stringify(payload),
   });

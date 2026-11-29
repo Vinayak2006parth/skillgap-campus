@@ -187,3 +187,48 @@ def test_recommend_roles_with_matching_jobs() -> None:
     )
     assert devops_res.status_code == 200
     assert devops_res.json()["best_role"]["role"] in ("DevOps Engineer", "Cloud Engineer")
+
+
+def test_internships_hub_2nd_and_3rd_year() -> None:
+    from app.services.skills import has_paid_training_warning, is_intern_posting
+
+    assert is_intern_posting("Software Engineer Intern", "") is True
+    assert is_intern_posting("Sales Operations Coordinator", "Works with internal teams") is False
+    assert has_paid_training_warning("Pay registration fee for certificate") is True
+    assert has_paid_training_warning("Monthly stipend 20000 INR") is False
+
+    res_2nd = client.post(
+        "/internships",
+        json={
+            "year": "2nd",
+            "track": "Software Engineer Intern",
+            "city": "Jaipur",
+            "branch": "CSE",
+            "skills": ["HTML", "CSS", "JavaScript", "Git"],
+            "fetch_live": False,
+        },
+    )
+    assert res_2nd.status_code == 200
+    body2 = res_2nd.json()
+    assert body2["year"] == "2nd"
+    assert len(body2["starter_checklist"]) == 4
+    assert body2["market_backed"] is True
+    assert len(body2["postings"]) > 0
+    assert all(
+        m["skill"].lower() not in {"kubernetes", "terraform", "system design"}
+        for m in body2["missing_skills"]
+    )
+
+    res_3rd = client.post(
+        "/internships",
+        json={
+            "year": "3rd",
+            "track": "Software Engineer Intern",
+            "city": "Jaipur",
+            "branch": "CSE",
+            "skills": ["HTML", "CSS", "JavaScript", "Git"],
+            "fetch_live": False,
+        },
+    )
+    assert res_3rd.status_code == 200
+    assert res_3rd.json()["year"] == "3rd"

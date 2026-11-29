@@ -10,6 +10,8 @@ from app.models import (
     AnalyzeRequest,
     AnalyzeResponse,
     CampusReportResponse,
+    InternshipsRequest,
+    InternshipsResponse,
     NormalizedPosting,
     RecommendRolesRequest,
     RecommendRolesResponse,
@@ -26,6 +28,7 @@ from app.services.campus import (
     ensure_sample_students_seeded,
     save_consented_survey,
 )
+from app.services.internships import build_internships_hub
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
 from app.services.roadmap import build_roadmap
@@ -238,4 +241,16 @@ async def recommend_roles(req: RecommendRolesRequest) -> RecommendRolesResponse:
         branch=req.branch,
         skills=req.skills,
         fetch_live_top=req.fetch_live_top,
+    )
+
+
+@app.post("/internships", response_model=InternshipsResponse)
+async def get_internships_hub(req: InternshipsRequest) -> InternshipsResponse:
+    return await build_internships_hub(
+        year=req.year,
+        track=req.track,
+        city=req.city,
+        branch=req.branch,
+        skills=req.skills,
+        fetch_live=req.fetch_live,
     )

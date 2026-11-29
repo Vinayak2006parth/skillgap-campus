@@ -219,3 +219,51 @@ class RecommendRolesResponse(BaseModel):
     student_skills: List[str]
     best_role: Optional[RoleRecommendationItem] = None
     recommendations: List[RoleRecommendationItem]
+
+
+class InternshipPostingMatch(BaseModel):
+    job_id: str
+    title: str
+    company: str
+    location: str
+    apply_link: Optional[str] = None
+    source: str
+    matched_skills: List[str]
+    missing_skills: List[str]
+    match_percent: float
+    has_fee_warning: bool = False
+    is_verified_title: bool = True
+
+
+class InternshipTrackSummary(BaseModel):
+    track: str
+    match_score: float
+    market_backed: bool
+    total_internships: int
+
+
+class InternshipsRequest(BaseModel):
+    year: Literal["2nd", "3rd"] = "3rd"
+    track: str = Field(default="Software Engineer Intern")
+    city: str = Field(default="Jaipur")
+    branch: str = Field(default="CSE")
+    skills: List[str] = Field(default_factory=list)
+    fetch_live: bool = True
+
+
+class InternshipsResponse(BaseModel):
+    year: Literal["2nd", "3rd"]
+    year_label: str
+    track: str
+    city: str
+    branch: str
+    guidance_summary: str
+    student_skills: List[str]
+    match_score: float
+    market_backed: bool
+    total_internships: int
+    covered_skills: List[str]
+    missing_skills: List[SkillDemandItem]
+    starter_checklist: List[str]
+    track_summaries: List[InternshipTrackSummary]
+    postings: List[InternshipPostingMatch]

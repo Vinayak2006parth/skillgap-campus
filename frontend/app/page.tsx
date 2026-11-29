@@ -13,6 +13,7 @@ import {
   Target,
 } from "lucide-react";
 import { Navbar, type AppView } from "@/components/Navbar";
+import { InternshipHubView } from "@/components/InternshipHubView";
 import { PlacementDashboard } from "@/components/PlacementDashboard";
 import { ResultsView } from "@/components/ResultsView";
 import { RoleCompareView } from "@/components/RoleCompareView";
@@ -427,6 +428,29 @@ export default function HomePage() {
                 </motion.div>
               )}
 
+              {view === "internships" && (
+                <motion.div
+                  key="internships"
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <InternshipHubView
+                    cities={cities}
+                    branch={branch}
+                    city={city}
+                    skills={skills}
+                    onChangeCity={setCity}
+                    onChangeSkills={setSkills}
+                    onOpenRoadmapForTrack={(chosenTrack) => {
+                      setRole(chosenTrack);
+                      void runAnalysisWithParams({ role: chosenTrack, city, branch, skills }, false);
+                    }}
+                  />
+                </motion.div>
+              )}
+
               {view === "results" && analysis && (
                 <motion.div
                   key="results"
@@ -523,6 +547,13 @@ export default function HomePage() {
                 className="cursor-pointer hover:underline"
               >
                 Best Role Finder
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("internships")}
+                className="cursor-pointer hover:underline"
+              >
+                2nd/3rd Yr Internships
               </button>
               <button
                 type="button"

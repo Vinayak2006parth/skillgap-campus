@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Building2, Columns2, Compass, Moon, Radar, Sparkles, Sun } from "lucide-react";
+import { Building2, Columns2, Compass, GraduationCap, Moon, Radar, Sparkles, Sun } from "lucide-react";
 
-export type AppView = "form" | "finder" | "results" | "compare" | "campus";
+export type AppView = "form" | "finder" | "internships" | "results" | "compare" | "campus";
 
 interface NavbarProps {
   activeView: AppView;
@@ -62,6 +62,7 @@ export function Navbar({
   }[] = [
     { id: "form", label: "Skill Input", icon: <Compass className="h-4 w-4" aria-hidden="true" /> },
     { id: "finder", label: "Find Best Role", icon: <Sparkles className="h-4 w-4" aria-hidden="true" /> },
+    { id: "internships", label: "2nd/3rd Yr Internships", icon: <GraduationCap className="h-4 w-4" aria-hidden="true" /> },
     {
       id: "results",
       label: "Market & Roadmap",

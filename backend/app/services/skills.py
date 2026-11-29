@@ -238,6 +238,30 @@ def normalize_skill_list(skills: List[str]) -> List[str]:
     return out
 
 
+_INTERN_TITLE_PAT = re.compile(
+    r"\b(intern|internship|trainee|apprentice|summer\s+analyst)\b",
+    re.IGNORECASE,
+)
+_INTERN_DESC_PAT = re.compile(
+    r"\b(internship|summer\s+intern|software\s+intern|web\s+intern|data\s+intern)\b",
+    re.IGNORECASE,
+)
+_PAID_TRAINING_PAT = re.compile(
+    r"\b(registration\s+fee|training\s+fee|security\s+deposit|pay\s+for\s+certificate|course\s+fee|stipend\s+after\s+fee)\b",
+    re.IGNORECASE,
+)
+
+
+def is_intern_posting(title: str, description: str = "") -> bool:
+    """Return True if a posting is strictly an internship/trainee role (avoids 'internal' noise)."""
+    return bool(_INTERN_TITLE_PAT.search(title or "") or _INTERN_DESC_PAT.search(description or ""))
+
+
+def has_paid_training_warning(description: str) -> bool:
+    """Detect common pay-to-intern or certificate-fee patterns in internship descriptions."""
+    return bool(_PAID_TRAINING_PAT.search(description or ""))
+
+
 def extract_skills_deterministic(
     title: str,
     description: str,
@@ -273,7 +297,7 @@ def extract_skills_deterministic(
                 seen_nice.add(canon)
                 nice.append(canon)
 
-    if any(k in lower_combined for k in ("intern", "internship")):
+    if is_intern_posting(title, description):
         level = "intern"
     elif any(k in lower_combined for k in ("fresher", "0-1 year", "0 - 1 year", "entry level", "graduate")):
         level = "fresher"
