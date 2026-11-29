@@ -1,6 +1,7 @@
 import type {
   AnalyzeResponse,
   CampusReportResponse,
+  RecommendRolesResponse,
   ResumeParseResponse,
   RoadmapResponse,
   RolesMetadata,
@@ -100,6 +101,18 @@ export function extractResumeSkillsFromFile(payload: {
   content_base64: string;
 }): Promise<ResumeParseResponse> {
   return requestJSON<ResumeParseResponse>("/extract-resume-skills", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recommendRoles(payload: {
+  city: string;
+  branch: string;
+  skills: string[];
+  fetch_live_top?: boolean;
+}): Promise<RecommendRolesResponse> {
+  return requestJSON<RecommendRolesResponse>("/recommend-roles", {
     method: "POST",
     body: JSON.stringify(payload),
   });

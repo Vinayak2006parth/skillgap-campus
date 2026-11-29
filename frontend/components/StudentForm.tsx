@@ -99,6 +99,7 @@ interface StudentFormProps {
   onChangeSkills: (skills: string[]) => void;
   onSubmit: () => void;
   onOpenCompare?: () => void;
+  onFindBestRole?: () => void;
 }
 
 export function StudentForm({
@@ -116,6 +117,7 @@ export function StudentForm({
   onChangeSkills,
   onSubmit,
   onOpenCompare,
+  onFindBestRole,
 }: StudentFormProps) {
   const [skillInput, setSkillInput] = useState("");
   const [skillError, setSkillError] = useState("");
@@ -917,15 +919,29 @@ export function StudentForm({
               <p className="text-xs" style={{ color: "var(--muted)" }}>
                 Privacy-safe: only your skill list is analyzed; no names or contact details are collected.
               </p>
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn-primary flex min-h-[46px] items-center gap-2 px-6 py-2.5 text-sm font-semibold"
-              >
-                <Zap className="h-4 w-4 text-cyan-200" aria-hidden="true" />
-                <span>{loading ? "Analyzing Market..." : "Analyze Skill Gap"}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onFindBestRole && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={onFindBestRole}
+                    className="btn-secondary flex min-h-[46px] items-center gap-2 px-4 py-2.5 text-sm font-semibold"
+                    style={{ borderColor: "rgba(34, 211, 238, 0.5)", color: "var(--accent)" }}
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    <span>Find Best Role &amp; Jobs</span>
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="btn-primary flex min-h-[46px] items-center gap-2 px-6 py-2.5 text-sm font-semibold"
+                >
+                  <Zap className="h-4 w-4 text-cyan-200" aria-hidden="true" />
+                  <span>{loading ? "Analyzing Market..." : "Analyze Skill Gap"}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </form>
         </div>

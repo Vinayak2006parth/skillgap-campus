@@ -11,6 +11,8 @@ from app.models import (
     AnalyzeResponse,
     CampusReportResponse,
     NormalizedPosting,
+    RecommendRolesRequest,
+    RecommendRolesResponse,
     ResumeParseRequest,
     ResumeParseResponse,
     RoadmapRequest,
@@ -27,6 +29,7 @@ from app.services.campus import (
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
 from app.services.roadmap import build_roadmap
+from app.services.recommend import recommend_roles_for_student
 from app.services.scoring import (
     compute_match_and_gaps,
     compute_skill_demand,
@@ -224,4 +227,15 @@ async def extract_resume_skills(req: ResumeParseRequest) -> ResumeParseResponse:
         filename=req.filename,
         detected_skills=detected,
         extracted_chars=char_count,
+    )
+
+
+@app.post("/recommend-roles", response_model=RecommendRolesResponse)
+async def recommend_roles(req: RecommendRolesRequest) -> RecommendRolesResponse:
+    return await recommend_roles_for_student(
+        roles=PRESET_ROLES,
+        city=req.city,
+        branch=req.branch,
+        skills=req.skills,
+        fetch_live_top=req.fetch_live_top,
     )

@@ -182,3 +182,40 @@ class ResumeParseResponse(BaseModel):
     filename: str
     detected_skills: List[str]
     extracted_chars: int
+
+
+class RecommendedJobMatch(BaseModel):
+    job_id: str
+    title: str
+    company: str
+    location: str
+    apply_link: Optional[str] = None
+    source: str
+    matched_skills: List[str]
+    missing_skills: List[str]
+    job_match_percent: float
+
+
+class RoleRecommendationItem(BaseModel):
+    role: str
+    match_score: float
+    market_backed: bool
+    total_postings: int
+    covered_skills: List[str]
+    quick_win_skills: List[str]
+    matching_jobs: List[RecommendedJobMatch] = Field(default_factory=list)
+
+
+class RecommendRolesRequest(BaseModel):
+    city: str = Field(default="Jaipur")
+    branch: str = Field(default="CSE")
+    skills: List[str] = Field(default_factory=list)
+    fetch_live_top: bool = True
+
+
+class RecommendRolesResponse(BaseModel):
+    city: str
+    branch: str
+    student_skills: List[str]
+    best_role: Optional[RoleRecommendationItem] = None
+    recommendations: List[RoleRecommendationItem]

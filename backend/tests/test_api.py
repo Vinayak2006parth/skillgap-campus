@@ -153,3 +153,37 @@ def test_extract_resume_skills_txt_docx_and_pdf() -> None:
         assert res_pdf.status_code == 200
         assert res_pdf.json()["extracted_chars"] > 100
         assert len(res_pdf.json()["detected_skills"]) > 0
+
+
+def test_recommend_roles_with_matching_jobs() -> None:
+    web_res = client.post(
+        "/recommend-roles",
+        json={
+            "city": "Jaipur",
+            "branch": "CSE",
+            "skills": ["HTML", "CSS", "JavaScript", "React", "Tailwind CSS"],
+            "fetch_live_top": False,
+        },
+    )
+    assert web_res.status_code == 200
+    web_body = web_res.json()
+    assert web_body["best_role"] is not None
+    assert len(web_body["recommendations"]) > 0
+    # Cached Web Developer in Jaipur has real job matches
+    web_item = next((r for r in web_body["recommendations"] if r["role"] == "Web Developer"), None)
+    assert web_item is not None
+    assert web_item["market_backed"] is True
+    assert len(web_item["matching_jobs"]) > 0
+    assert len(web_item["matching_jobs"][0]["matched_skills"]) > 0
+
+    devops_res = client.post(
+        "/recommend-roles",
+        json={
+            "city": "Jaipur",
+            "branch": "CSE",
+            "skills": ["Linux", "Docker", "Kubernetes", "AWS", "Terraform", "CI/CD"],
+            "fetch_live_top": False,
+        },
+    )
+    assert devops_res.status_code == 200
+    assert devops_res.json()["best_role"]["role"] in ("DevOps Engineer", "Cloud Engineer")

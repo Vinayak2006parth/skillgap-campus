@@ -16,6 +16,7 @@ import { Navbar, type AppView } from "@/components/Navbar";
 import { PlacementDashboard } from "@/components/PlacementDashboard";
 import { ResultsView } from "@/components/ResultsView";
 import { RoleCompareView } from "@/components/RoleCompareView";
+import { RoleFinderView } from "@/components/RoleFinderView";
 import { StudentForm } from "@/components/StudentForm";
 import { analyzeStudent, fetchRolesMeta, generateRoadmap } from "@/lib/api";
 import { DEFAULT_ROLES } from "@/lib/skillCatalog";
@@ -398,6 +399,30 @@ export default function HomePage() {
                     onChangeSkills={setSkills}
                     onSubmit={() => runAnalysis(false)}
                     onOpenCompare={() => setView("compare")}
+                    onFindBestRole={() => setView("finder")}
+                  />
+                </motion.div>
+              )}
+
+              {view === "finder" && (
+                <motion.div
+                  key="finder"
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <RoleFinderView
+                    cities={cities}
+                    branch={branch}
+                    city={city}
+                    skills={skills}
+                    onChangeCity={setCity}
+                    onChangeSkills={setSkills}
+                    onSelectRoleForRoadmap={(chosenRole) => {
+                      setRole(chosenRole);
+                      void runAnalysisWithParams({ role: chosenRole, city, branch, skills }, false);
+                    }}
                   />
                 </motion.div>
               )}
@@ -491,6 +516,13 @@ export default function HomePage() {
                 className="cursor-pointer hover:underline"
               >
                 Career Radar
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("finder")}
+                className="cursor-pointer hover:underline"
+              >
+                Best Role Finder
               </button>
               <button
                 type="button"

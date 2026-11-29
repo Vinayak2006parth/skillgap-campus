@@ -129,3 +129,33 @@ export interface ResumeParseResponse {
   detected_skills: string[];
   extracted_chars: number;
 }
+
+export interface RecommendedJobMatch {
+  job_id: string;
+  title: string;
+  company: string;
+  location: string;
+  apply_link?: string | null;
+  source: string;
+  matched_skills: string[];
+  missing_skills: string[];
+  job_match_percent: number;
+}
+
+export interface RoleRecommendationItem {
+  role: string;
+  match_score: number;
+  market_backed: boolean;
+  total_postings: number;
+  covered_skills: string[];
+  quick_win_skills: string[];
+  matching_jobs: RecommendedJobMatch[];
+}
+
+export interface RecommendRolesResponse {
+  city: string;
+  branch: string;
+  student_skills: string[];
+  best_role?: RoleRecommendationItem | null;
+  recommendations: RoleRecommendationItem[];
+}
