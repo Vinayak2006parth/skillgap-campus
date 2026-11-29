@@ -18,9 +18,9 @@ import { ResultsView } from "@/components/ResultsView";
 import { RoleCompareView } from "@/components/RoleCompareView";
 import { StudentForm } from "@/components/StudentForm";
 import { analyzeStudent, fetchRolesMeta, generateRoadmap } from "@/lib/api";
+import { DEFAULT_ROLES } from "@/lib/skillCatalog";
 import type { AnalyzeResponse, RoadmapResponse } from "@/lib/types";
 
-const DEFAULT_ROLES = ["Web Developer", "Data Analyst", "Software Engineer Intern"];
 const DEFAULT_CITIES = ["Jaipur", "Bengaluru", "Delhi", "Pune", "Hyderabad", "India"];
 const DEFAULT_BRANCHES = ["CSE", "IT", "AI & DS", "ECE", "MCA"];
 

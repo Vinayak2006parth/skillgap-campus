@@ -20,13 +20,14 @@ import {
   Check,
   CheckCircle2,
   Database,
-  Plus,
   RefreshCw,
   Trophy,
   X,
 } from "lucide-react";
 import { fetchCampusReport, submitConsentedSurvey } from "@/lib/api";
+import { getSuggestedSkillsForRole } from "@/lib/skillCatalog";
 import type { CampusReportResponse } from "@/lib/types";
+import { SkillInputAutocomplete } from "./SkillInputAutocomplete";
 import { TiltCard } from "./TiltCard";
 
 interface PlacementDashboardProps {
@@ -585,30 +586,16 @@ export function PlacementDashboard({
                 <label htmlFor="survey-skill" className="block text-xs font-medium uppercase" style={{ color: "var(--muted)" }}>
                   Your Skills
                 </label>
-                <div className="mt-1.5 flex gap-2">
-                  <input
-                    id="survey-skill"
-                    type="text"
+                <div className="mt-1.5">
+                  <SkillInputAutocomplete
+                    inputId="survey-skill"
                     value={surveySkillInput}
-                    onChange={(e) => setSurveySkillInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addSurveySkill(surveySkillInput);
-                      }
-                    }}
-                    placeholder="Add skill (e.g. React, SQL)"
-                    className="min-h-[44px] flex-1 rounded-xl border px-3 text-sm"
-                    style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }}
+                    onChangeValue={setSurveySkillInput}
+                    existingSkills={surveySkills}
+                    rolePreferredSkills={getSuggestedSkillsForRole(surveyRole)}
+                    onAddSkill={addSurveySkill}
+                    placeholder="Type skill (e.g. React, py, SQL, Docker)..."
                   />
-                  <button
-                    type="button"
-                    onClick={() => addSurveySkill(surveySkillInput)}
-                    className="btn-secondary flex min-h-[44px] items-center gap-1 px-3 text-sm"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add
-                  </button>
                 </div>
 
                 <div className="mt-2.5 flex min-h-[30px] flex-wrap gap-1.5">

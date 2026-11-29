@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -10,38 +10,45 @@ import {
   Calendar,
   Columns2,
   FileText,
-  Plus,
+  Layers,
   Sparkles,
   Wand2,
   X,
   Zap,
 } from "lucide-react";
+import {
+  getSuggestedSkillsForRole,
+  searchRoles,
+  SKILL_CATALOG,
+  SKILL_CATEGORIES,
+  type SkillCategory,
+} from "@/lib/skillCatalog";
+import { SkillInputAutocomplete } from "./SkillInputAutocomplete";
 
 const HeroRadar3D = dynamic(() => import("./HeroRadar3D"), { ssr: false });
-
-const ROLE_SUGGESTIONS: Record<string, string[]> = {
-  "Web Developer": ["HTML", "CSS", "JavaScript", "React", "Tailwind CSS", "Node.js", "Git", "SQL", "Python"],
-  "Data Analyst": ["Excel", "SQL", "Python", "Power BI", "Pandas", "Tableau", "Statistics"],
-  "Software Engineer Intern": ["C++", "Java", "Python", "DSA", "Git", "SQL", "HTML", "CSS", "JavaScript"],
-};
 
 const KNOWN_RESUME_SKILLS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bhtml5?\b/i, label: "HTML" },
   { pattern: /\bcss3?\b/i, label: "CSS" },
   { pattern: /\bjavascript\b|\bjs\b/i, label: "JavaScript" },
   { pattern: /\btypescript\b|\bts\b/i, label: "TypeScript" },
+  { pattern: /\breact\s*native\b/i, label: "React Native" },
   { pattern: /\breact(\.js)?\b/i, label: "React" },
   { pattern: /\bnext(\.js)?\b/i, label: "Next.js" },
   { pattern: /\btailwind(\s*css)?\b/i, label: "Tailwind CSS" },
   { pattern: /\bnode(\.js)?\b/i, label: "Node.js" },
-  { pattern: /\bexpress(\.js)?\b/i, label: "Express" },
+  { pattern: /\bexpress(\.js)?\b/i, label: "Express.js" },
   { pattern: /\bpython\b/i, label: "Python" },
   { pattern: /\bjava\b/i, label: "Java" },
+  { pattern: /\bkotlin\b/i, label: "Kotlin" },
+  { pattern: /\bflutter\b/i, label: "Flutter" },
   { pattern: /\bc\+\+\b|\bcpp\b/i, label: "C++" },
   { pattern: /\bsql\b|\bmysql\b|\bpostgres(ql)?\b/i, label: "SQL" },
   { pattern: /\bmongodb\b/i, label: "MongoDB" },
   { pattern: /\bgit\b|\bgithub\b/i, label: "Git" },
   { pattern: /\bdocker\b/i, label: "Docker" },
+  { pattern: /\bkubernetes\b|\bk8s\b/i, label: "Kubernetes" },
+  { pattern: /\bterraform\b/i, label: "Terraform" },
   { pattern: /\baws\b|\bamazon web services\b/i, label: "AWS" },
   { pattern: /\brest\s*apis?\b|\bapis?\b/i, label: "REST APIs" },
   { pattern: /\bexcel\b/i, label: "Excel" },
@@ -50,6 +57,12 @@ const KNOWN_RESUME_SKILLS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bpandas\b/i, label: "Pandas" },
   { pattern: /\bnumpy\b/i, label: "NumPy" },
   { pattern: /\bmachine learning\b|\bml\b/i, label: "Machine Learning" },
+  { pattern: /\bdeep learning\b/i, label: "Deep Learning" },
+  { pattern: /\bpytorch\b/i, label: "PyTorch" },
+  { pattern: /\btensorflow\b/i, label: "TensorFlow" },
+  { pattern: /\blangchain\b/i, label: "LangChain" },
+  { pattern: /\bselenium\b/i, label: "Selenium" },
+  { pattern: /\bplaywright\b/i, label: "Playwright" },
   { pattern: /\bdsa\b|\bdata structures\b/i, label: "DSA" },
   { pattern: /\bfastapi\b/i, label: "FastAPI" },
   { pattern: /\bdjango\b/i, label: "Django" },
@@ -61,9 +74,11 @@ const HERO_LINE_2 = ["Employers", "hire", "for", "the", "market."];
 
 const HERO_STATS = [
   { label: "50+ Live Postings", sub: "LinkedIn & Google Jobs", icon: Briefcase },
-  { label: "15 Top Skills", sub: "Weighted Market Demand", icon: BarChart2 },
+  { label: "15+ Career Roles", sub: "SWE, Data, Cloud, AI & QA", icon: BarChart2 },
   { label: "4-Week Roadmap", sub: "Verified Free Links", icon: Calendar },
 ];
+
+type SuggestionTab = "Role Fit" | SkillCategory;
 
 interface StudentFormProps {
   roles: string[];
@@ -101,10 +116,13 @@ export function StudentForm({
   const [skillInput, setSkillInput] = useState("");
   const [skillError, setSkillError] = useState("");
   const [customRoleMode, setCustomRoleMode] = useState(false);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleBlurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [customCityMode, setCustomCityMode] = useState(false);
   const [showResumeBox, setShowResumeBox] = useState(false);
   const [resumeText, setResumeText] = useState("");
   const [resumeImportedCount, setResumeImportedCount] = useState<number | null>(null);
+  const [suggestionTab, setSuggestionTab] = useState<SuggestionTab>("Role Fit");
 
   const addSkill = (raw: string) => {
     const clean = raw.trim();
@@ -120,13 +138,6 @@ export function StudentForm({
 
   const removeSkill = (target: string) => {
     onChangeSkills(skills.filter((s) => s.toLowerCase() !== target.toLowerCase()));
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      addSkill(skillInput.replace(/,$/, ""));
-    }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -149,11 +160,27 @@ export function StudentForm({
     setResumeImportedCount(fresh.length);
   };
 
-  const quickChips = ROLE_SUGGESTIONS[role] || ROLE_SUGGESTIONS["Web Developer"];
+  const rolePreferredSkills = useMemo(() => getSuggestedSkillsForRole(role), [role]);
+
+  const roleTypeaheadList = useMemo(
+    () => searchRoles(role, roles, 10),
+    [role, roles]
+  );
+
+  const visibleQuickChips = useMemo(() => {
+    const existingSet = new Set(skills.map((s) => s.toLowerCase()));
+    if (suggestionTab === "Role Fit") {
+      return rolePreferredSkills.filter((c) => !existingSet.has(c.toLowerCase()));
+    }
+    return SKILL_CATALOG.filter(
+      (entry) => entry.category === suggestionTab && !existingSet.has(entry.name.toLowerCase())
+    ).map((entry) => entry.name);
+  }, [suggestionTab, rolePreferredSkills, skills]);
 
   const loadDemoPreset = () => {
     setCustomRoleMode(false);
     setCustomCityMode(false);
+    setSuggestionTab("Role Fit");
     onChangeBranch("CSE");
     onChangeRole("Web Developer");
     onChangeCity("Jaipur");
@@ -273,7 +300,7 @@ export function StudentForm({
               <div>
                 <h2 className="text-xl font-bold">Student Career Radar</h2>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Select presets or type any custom role &amp; city in India.
+                  Choose from {roles.length} tech roles or type a custom role &amp; city in India.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +354,7 @@ export function StudentForm({
                 </select>
               </div>
 
-              <div>
+              <div className="relative">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="role-select"
@@ -342,23 +369,64 @@ export function StudentForm({
                     className="cursor-pointer text-[11px] font-medium hover:underline"
                     style={{ color: "var(--accent)" }}
                   >
-                    {customRoleMode ? "Use preset" : "Custom role"}
+                    {customRoleMode ? "Use list" : "Type / Search"}
                   </button>
                 </div>
                 {customRoleMode ? (
-                  <input
-                    id="role-select"
-                    type="text"
-                    value={role}
-                    onChange={(e) => onChangeRole(e.target.value)}
-                    placeholder="e.g. Backend Developer"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border px-3 text-sm"
-                    style={{
-                      background: "var(--surface)",
-                      borderColor: "var(--primary)",
-                      color: "var(--text)",
-                    }}
-                  />
+                  <div className="relative mt-1.5">
+                    <input
+                      id="role-select"
+                      type="text"
+                      value={role}
+                      onFocus={() => {
+                        if (roleBlurRef.current) clearTimeout(roleBlurRef.current);
+                        setRoleMenuOpen(true);
+                      }}
+                      onBlur={() => {
+                        roleBlurRef.current = setTimeout(() => setRoleMenuOpen(false), 150);
+                      }}
+                      onChange={(e) => {
+                        onChangeRole(e.target.value);
+                        setRoleMenuOpen(true);
+                      }}
+                      placeholder="Type role (e.g. MERN, DevOps, AI)"
+                      className="min-h-[44px] w-full rounded-xl border px-3 text-sm"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--primary)",
+                        color: "var(--text)",
+                      }}
+                    />
+                    <AnimatePresence>
+                      {roleMenuOpen && roleTypeaheadList.length > 0 && (
+                        <motion.ul
+                          initial={{ opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.14 }}
+                          className="themed-scrollbar absolute left-0 right-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-xl border p-1 shadow-2xl"
+                          style={{
+                            background: "var(--surface)",
+                            borderColor: "var(--border)",
+                          }}
+                        >
+                          {roleTypeaheadList.map((r) => (
+                            <li
+                              key={r}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                onChangeRole(r);
+                                setRoleMenuOpen(false);
+                              }}
+                              className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium transition-colors hover:bg-indigo-500/20"
+                            >
+                              {r}
+                            </li>
+                          ))}
+                        </motion.ul>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 ) : (
                   <select
                     id="role-select"
@@ -502,32 +570,19 @@ export function StudentForm({
                 )}
               </AnimatePresence>
 
-              <div className="mt-2 flex gap-2">
-                <input
-                  id="skill-input"
-                  type="text"
+              <div className="mt-2">
+                <SkillInputAutocomplete
+                  inputId="skill-input"
                   value={skillInput}
-                  onChange={(e) => {
-                    setSkillInput(e.target.value);
+                  onChangeValue={(v) => {
+                    setSkillInput(v);
                     if (skillError) setSkillError("");
                   }}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Type a skill (e.g. React, SQL, Python) and press Enter"
-                  className="min-h-[44px] flex-1 rounded-xl border px-3.5 text-sm"
-                  style={{
-                    background: "var(--surface)",
-                    borderColor: skillError ? "var(--danger)" : "var(--border)",
-                    color: "var(--text)",
-                  }}
+                  existingSkills={skills}
+                  rolePreferredSkills={rolePreferredSkills}
+                  onAddSkill={addSkill}
+                  hasError={Boolean(skillError)}
                 />
-                <button
-                  type="button"
-                  onClick={() => addSkill(skillInput)}
-                  className="btn-secondary flex min-h-[44px] items-center gap-1.5 px-4 text-sm font-medium"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Add</span>
-                </button>
               </div>
 
               {skillError && (
@@ -540,7 +595,7 @@ export function StudentForm({
               <div className="mt-3 flex min-h-[34px] flex-wrap gap-2" aria-label="Selected skills">
                 {skills.length === 0 ? (
                   <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    No skills added yet—click suggestions below or type your own.
+                    No skills added yet—start typing above or pick from suggested tracks below.
                   </span>
                 ) : (
                   <AnimatePresence mode="popLayout">
@@ -570,15 +625,53 @@ export function StudentForm({
                 )}
               </div>
 
-              {/* Quick-add role skill suggestions */}
-              <div className="mt-4 border-t pt-3.5" style={{ borderColor: "var(--border)" }}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-                    Suggested for {role || "target role"}:
+              {/* Expanded Suggested Skills Area with Track Tabs */}
+              <div
+                className="mt-4 rounded-xl border p-3.5"
+                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    <Layers className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                    Suggested Skills — {suggestionTab === "Role Fit" ? role || "Target Role" : suggestionTab}
                   </span>
-                  {quickChips
-                    .filter((chip) => !skills.some((s) => s.toLowerCase() === chip.toLowerCase()))
-                    .map((chip) => (
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {(["Role Fit", ...SKILL_CATEGORIES] as SuggestionTab[]).map((tab) => {
+                    const active = suggestionTab === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setSuggestionTab(tab)}
+                        className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                        style={
+                          active
+                            ? { background: "var(--brand-gradient)", color: "#ffffff" }
+                            : {
+                                background: "var(--elevated)",
+                                color: "var(--muted)",
+                                border: "1px solid var(--border)",
+                              }
+                        }
+                      >
+                        {tab === "Role Fit" ? `★ ${role || "Role"} Fit` : tab}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {visibleQuickChips.length === 0 ? (
+                    <span className="text-xs" style={{ color: "var(--success)" }}>
+                      All suggested skills in this track are already added!
+                    </span>
+                  ) : (
+                    visibleQuickChips.map((chip) => (
                       <motion.button
                         key={chip}
                         type="button"
@@ -594,7 +687,8 @@ export function StudentForm({
                       >
                         + {chip}
                       </motion.button>
-                    ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>

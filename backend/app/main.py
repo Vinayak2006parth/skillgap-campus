@@ -58,7 +58,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PRESET_ROLES = ["Web Developer", "Data Analyst", "Software Engineer Intern"]
+PRESET_ROLES = [
+    "Web Developer",
+    "Data Analyst",
+    "Software Engineer Intern",
+    "Full Stack Developer",
+    "Frontend Developer",
+    "Backend Developer",
+    "Python Developer",
+    "Data Scientist",
+    "Machine Learning Engineer",
+    "DevOps Engineer",
+    "Cloud Engineer",
+    "Android Developer",
+    "QA / Automation Engineer",
+    "UI/UX Designer",
+    "Cybersecurity Analyst",
+]
 PRESET_CITIES = ["Jaipur", "Bengaluru", "Delhi", "Pune", "Hyderabad", "India"]
 PRESET_BRANCHES = ["CSE", "IT", "AI & DS", "ECE", "MCA"]
 
