@@ -123,3 +123,9 @@ export interface RolesMetadata {
   branches: string[];
   cache_status: { role: string; jaipur_cached_postings: number }[];
 }
+
+export interface ResumeParseResponse {
+  filename: string;
+  detected_skills: string[];
+  extracted_chars: number;
+}

@@ -1,5 +1,9 @@
+import io
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Dict, List, Pattern, Set, Tuple
+from pypdf import PdfReader
 from rapidfuzz import fuzz, process
 
 
@@ -234,7 +238,11 @@ def normalize_skill_list(skills: List[str]) -> List[str]:
     return out
 
 
-def extract_skills_deterministic(title: str, description: str) -> Tuple[List[str], List[str], str]:
+def extract_skills_deterministic(
+    title: str,
+    description: str,
+    max_required: int = 15,
+) -> Tuple[List[str], List[str], str]:
     """Deterministic lexicon fallback extractor when GEMINI_API_KEY is not configured."""
     combined = f"{title}\n{description}"
     lower_combined = combined.lower()
@@ -254,7 +262,7 @@ def extract_skills_deterministic(title: str, description: str) -> Tuple[List[str
         if pat.search(main_text) and canon not in seen_req:
             seen_req.add(canon)
             required.append(canon)
-        if len(required) >= 15:
+        if len(required) >= max_required:
             break
 
     nice: List[str] = []
@@ -277,3 +285,33 @@ def extract_skills_deterministic(title: str, description: str) -> Tuple[List[str
         level = "junior"
 
     return required, nice, level
+
+
+def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int]:
+    """Parse PDF, DOCX, or plain-text resume bytes purely in-memory and return canonical skills."""
+    lower_name = (filename or "").lower()
+    text = ""
+
+    if lower_name.endswith(".pdf"):
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        pages = [page.extract_text() or "" for page in reader.pages]
+        text = "\n".join(pages)
+    elif lower_name.endswith(".docx"):
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            if "word/document.xml" in zf.namelist():
+                xml_bytes = zf.read("word/document.xml")
+                root = ET.fromstring(xml_bytes)
+                text = " ".join(elem.text for elem in root.iter() if elem.text)
+    else:
+        try:
+            text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw_bytes.decode("latin-1", errors="ignore")
+
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return [], 0
+
+    req, nice, _ = extract_skills_deterministic("", cleaned, max_required=50)
+    combined = normalize_skill_list(req + nice)
+    return combined, len(cleaned)

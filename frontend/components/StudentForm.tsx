@@ -12,11 +12,14 @@ import {
   Columns2,
   FileText,
   Layers,
+  Loader2,
   Sparkles,
+  Upload,
   Wand2,
   X,
   Zap,
 } from "lucide-react";
+import { extractResumeSkillsFromFile } from "@/lib/api";
 import {
   getSuggestedSkillsForRole,
   searchRoles,
@@ -125,6 +128,11 @@ export function StudentForm({
   const [showResumeBox, setShowResumeBox] = useState(false);
   const [resumeText, setResumeText] = useState("");
   const [resumeImportedCount, setResumeImportedCount] = useState<number | null>(null);
+  const [resumeFileName, setResumeFileName] = useState("");
+  const [resumeParsing, setResumeParsing] = useState(false);
+  const [resumeParseErr, setResumeParseErr] = useState("");
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [suggestionTab, setSuggestionTab] = useState<SuggestionTab>("Role Fit");
 
   const addSkill = (raw: string) => {
@@ -151,16 +159,78 @@ export function StudentForm({
     onSubmit();
   };
 
-  const extractFromResumeText = () => {
-    const detected = KNOWN_RESUME_SKILLS.filter((item) => item.pattern.test(resumeText)).map(
-      (item) => item.label
-    );
+  const mergeDetectedSkills = (detected: string[]) => {
     const existing = new Set(skills.map((s) => s.toLowerCase()));
     const fresh = detected.filter((d) => !existing.has(d.toLowerCase()));
     if (fresh.length > 0) {
       onChangeSkills([...skills, ...fresh]);
     }
     setResumeImportedCount(fresh.length);
+  };
+
+  const extractFromResumeText = (sourceText = resumeText) => {
+    const detected = KNOWN_RESUME_SKILLS.filter((item) => item.pattern.test(sourceText)).map(
+      (item) => item.label
+    );
+    mergeDetectedSkills(detected);
+  };
+
+  const handleResumeFile = async (file: File) => {
+    setResumeParseErr("");
+    setResumeImportedCount(null);
+    setResumeFileName(file.name);
+
+    if (file.size > 5 * 1024 * 1024) {
+      setResumeParseErr("File is larger than 5 MB. Please upload a smaller resume.");
+      return;
+    }
+
+    const lowerName = file.name.toLowerCase();
+    const isPlainText =
+      lowerName.endsWith(".txt") ||
+      lowerName.endsWith(".md") ||
+      lowerName.endsWith(".csv") ||
+      lowerName.endsWith(".rtf");
+
+    setResumeParsing(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const idx = result.indexOf(",");
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error("Could not read file."));
+        reader.readAsDataURL(file);
+      });
+
+      const parsed = await extractResumeSkillsFromFile({
+        filename: file.name,
+        content_base64: base64,
+      });
+      if (parsed.extracted_chars === 0) {
+        setResumeParseErr("No selectable text found in this file (scanned image PDFs are not supported).");
+        return;
+      }
+      mergeDetectedSkills(parsed.detected_skills);
+    } catch (err) {
+      if (isPlainText) {
+        try {
+          const txt = await file.text();
+          setResumeText(txt);
+          extractFromResumeText(txt);
+          return;
+        } catch {
+          // fall through to error message
+        }
+      }
+      setResumeParseErr(
+        err instanceof Error ? err.message : "Could not parse skills from this file."
+      );
+    } finally {
+      setResumeParsing(false);
+    }
   };
 
   const rolePreferredSkills = useMemo(() => getSuggestedSkillsForRole(role), [role]);
@@ -591,12 +661,13 @@ export function StudentForm({
                   onClick={() => {
                     setShowResumeBox((v) => !v);
                     setResumeImportedCount(null);
+                    setResumeParseErr("");
                   }}
                   className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium hover:underline"
                   style={{ color: "var(--accent)" }}
                 >
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{showResumeBox ? "Hide resume paste" : "Paste resume / bio to auto-detect"}</span>
+                  <span>{showResumeBox ? "Hide resume import" : "Upload or paste resume"}</span>
                 </button>
               </div>
 
@@ -609,14 +680,82 @@ export function StudentForm({
                     className="mt-2 overflow-hidden"
                   >
                     <div
-                      className="rounded-xl border p-3"
+                      className="space-y-3 rounded-xl border p-3.5"
                       style={{ background: "var(--surface)", borderColor: "var(--border)" }}
                     >
+                      {/* File Explorer Upload / Drag & Drop Zone */}
+                      <div
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setIsDraggingFile(true);
+                        }}
+                        onDragLeave={() => setIsDraggingFile(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setIsDraggingFile(false);
+                          const dropped = e.dataTransfer.files?.[0];
+                          if (dropped) void handleResumeFile(dropped);
+                        }}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-3.5 py-3 transition-colors"
+                        style={{
+                          background: isDraggingFile ? "rgba(99, 102, 241, 0.14)" : "var(--elevated)",
+                          borderColor: isDraggingFile ? "var(--accent)" : "var(--border)",
+                        }}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                            style={{ background: "rgba(99, 102, 241, 0.16)", color: "var(--accent)" }}
+                          >
+                            {resumeParsing ? (
+                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Upload className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-xs font-semibold">
+                              {resumeParsing
+                                ? `Reading ${resumeFileName}...`
+                                : resumeFileName
+                                  ? `Loaded: ${resumeFileName}`
+                                  : "Upload resume from your computer"}
+                            </p>
+                            <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+                              Supports .pdf, .docx, .txt, .md (parsed in memory, never stored)
+                            </p>
+                          </div>
+                        </div>
+
+                        <div>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".pdf,.docx,.txt,.md,.rtf,.csv"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0];
+                              if (picked) void handleResumeFile(picked);
+                              e.target.value = "";
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={resumeParsing}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="btn-secondary flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-semibold"
+                          >
+                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Browse File</span>
+                          </button>
+                        </div>
+                      </div>
+
                       <textarea
                         rows={3}
                         value={resumeText}
                         onChange={(e) => setResumeText(e.target.value)}
-                        placeholder="Paste your resume summary, project bullet points, or LinkedIn skills here..."
+                        placeholder="Or paste your resume summary, project bullet points, or LinkedIn skills here..."
                         className="w-full rounded-lg border px-3 py-2 text-xs"
                         style={{
                           background: "var(--elevated)",
@@ -624,20 +763,26 @@ export function StudentForm({
                           color: "var(--text)",
                         }}
                       />
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px]" style={{ color: "var(--muted)" }}>
-                          {resumeImportedCount === null
-                            ? "Runs locally in your browser — zero personal data sent."
-                            : resumeImportedCount > 0
-                              ? `Added ${resumeImportedCount} newly detected skill(s)!`
-                              : "No new skills detected beyond your current list."}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className="text-[11px]"
+                          style={{ color: resumeParseErr ? "var(--danger)" : "var(--muted)" }}
+                        >
+                          {resumeParseErr
+                            ? resumeParseErr
+                            : resumeImportedCount === null
+                              ? "Only matching technical skills are extracted — zero PII saved."
+                              : resumeImportedCount > 0
+                                ? `Added ${resumeImportedCount} newly detected skill(s)!`
+                                : "No new skills detected beyond your current list."}
                         </span>
                         <button
                           type="button"
-                          onClick={extractFromResumeText}
-                          className="btn-secondary px-3 py-1 text-xs font-semibold"
+                          disabled={!resumeText.trim() || resumeParsing}
+                          onClick={() => extractFromResumeText()}
+                          className="btn-secondary px-3 py-1 text-xs font-semibold disabled:opacity-50"
                         >
-                          Detect Skills
+                          Detect from Text
                         </button>
                       </div>
                     </div>

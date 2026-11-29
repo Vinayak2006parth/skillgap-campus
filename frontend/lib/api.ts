@@ -1,6 +1,7 @@
 import type {
   AnalyzeResponse,
   CampusReportResponse,
+  ResumeParseResponse,
   RoadmapResponse,
   RolesMetadata,
   SurveyResponse,
@@ -89,6 +90,16 @@ export function submitConsentedSurvey(payload: {
   consent: boolean;
 }): Promise<SurveyResponse> {
   return requestJSON<SurveyResponse>("/survey", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function extractResumeSkillsFromFile(payload: {
+  filename: string;
+  content_base64: string;
+}): Promise<ResumeParseResponse> {
+  return requestJSON<ResumeParseResponse>("/extract-resume-skills", {
     method: "POST",
     body: JSON.stringify(payload),
   });

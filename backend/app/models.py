@@ -171,3 +171,14 @@ class CampusReportResponse(BaseModel):
     workshops: List[WorkshopRecommendation]
     branch_breakdown: List[BranchSummary]
     hiring_companies: List[CompanyLead]
+
+
+class ResumeParseRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=255)
+    content_base64: str = Field(..., min_length=1)
+
+
+class ResumeParseResponse(BaseModel):
+    filename: str
+    detected_skills: List[str]
+    extracted_chars: int

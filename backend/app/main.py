@@ -1,3 +1,4 @@
+import base64
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, List, Optional, Tuple
 from fastapi import FastAPI, HTTPException, Query
@@ -10,6 +11,8 @@ from app.models import (
     AnalyzeResponse,
     CampusReportResponse,
     NormalizedPosting,
+    ResumeParseRequest,
+    ResumeParseResponse,
     RoadmapRequest,
     RoadmapResponse,
     SkillDemandItem,
@@ -29,7 +32,7 @@ from app.services.scoring import (
     compute_skill_demand,
     extract_hiring_companies,
 )
-from app.services.skills import normalize_skill_list
+from app.services.skills import extract_skills_from_resume_bytes, normalize_skill_list
 
 
 @asynccontextmanager
@@ -196,4 +199,29 @@ async def submit_survey(req: SurveyRequest) -> SurveyResponse:
         target_role=req.target_role,
         skills=req.skills,
         top_skills=top_skills,
+    )
+
+
+@app.post("/extract-resume-skills", response_model=ResumeParseResponse)
+async def extract_resume_skills(req: ResumeParseRequest) -> ResumeParseResponse:
+    try:
+        raw_bytes = base64.b64decode(req.content_base64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid base64 resume payload.") from exc
+
+    if len(raw_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Resume file must be 5 MB or smaller.")
+
+    try:
+        detected, char_count = extract_skills_from_resume_bytes(req.filename, raw_bytes)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not read text from this file. Try a text-based PDF, DOCX, or TXT resume.",
+        ) from exc
+
+    return ResumeParseResponse(
+        filename=req.filename,
+        detected_skills=detected,
+        extracted_chars=char_count,
     )

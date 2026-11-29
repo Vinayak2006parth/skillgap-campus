@@ -1,4 +1,7 @@
+import base64
+import io
 import sys
+import zipfile
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -102,3 +105,51 @@ def test_campus_report() -> None:
     assert report["sample_count"] >= 1
     assert len(report["top_gaps"]) > 0
     assert len(report["workshops"]) > 0
+
+
+def test_extract_resume_skills_txt_docx_and_pdf() -> None:
+    txt_bytes = b"Built full stack apps with React, Node.js, PostgreSQL, Docker, and Python."
+    res_txt = client.post(
+        "/extract-resume-skills",
+        json={
+            "filename": "resume.txt",
+            "content_base64": base64.b64encode(txt_bytes).decode("ascii"),
+        },
+    )
+    assert res_txt.status_code == 200
+    skills_txt = res_txt.json()["detected_skills"]
+    for expected in ("React", "Node.js", "PostgreSQL", "Docker", "Python"):
+        assert expected in skills_txt
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(
+            "word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body><w:p><w:r><w:t>Skills: FastAPI, Kubernetes, SQL, Git</w:t></w:r></w:p></w:body>"
+            "</w:document>",
+        )
+    res_docx = client.post(
+        "/extract-resume-skills",
+        json={
+            "filename": "cv.docx",
+            "content_base64": base64.b64encode(buf.getvalue()).decode("ascii"),
+        },
+    )
+    assert res_docx.status_code == 200
+    skills_docx = res_docx.json()["detected_skills"]
+    for expected in ("FastAPI", "Kubernetes", "SQL", "Git"):
+        assert expected in skills_docx
+
+    guide_pdf = Path(__file__).resolve().parents[2] / "SkillGap_Campus_Teammate_Guide.pdf"
+    if guide_pdf.exists():
+        res_pdf = client.post(
+            "/extract-resume-skills",
+            json={
+                "filename": "guide.pdf",
+                "content_base64": base64.b64encode(guide_pdf.read_bytes()).decode("ascii"),
+            },
+        )
+        assert res_pdf.status_code == 200
+        assert res_pdf.json()["extracted_chars"] > 100
+        assert len(res_pdf.json()["detected_skills"]) > 0
