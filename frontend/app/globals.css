@@ -19,7 +19,7 @@
   --glass-border: rgba(255, 255, 255, 0.08);
   --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   --glow-shadow: 0 0 0 1px rgba(99, 102, 241, 0.5), 0 0 24px rgba(99, 102, 241, 0.35);
-  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #22d3ee 100%);
+  --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0891b2 100%);
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -31,6 +31,10 @@
   --border: #d9dff2;
   --text: #0f172a;
   --muted: #526080;
+  --accent: #0284c7;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
   --glass-bg: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(15, 23, 42, 0.08);
   --card-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);

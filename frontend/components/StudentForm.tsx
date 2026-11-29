@@ -275,7 +275,7 @@ export function StudentForm({
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35 }}
-            className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium"
+            className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full border px-3.5 py-1.5 text-center text-xs font-medium"
             style={{
               background: "var(--glass-bg)",
               borderColor: "var(--glass-border)",
