@@ -1,7 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, CheckCircle2, GraduationCap, Lock, Mail, Sparkles, User, X } from "lucide-react";
+import Link from "next/link";
+import {
+  Building2,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Loader2,
+  Lock,
+  Mail,
+  Sparkles,
+  User,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface AuthModalProps {
@@ -18,84 +31,101 @@ export function AuthModal({
   currentSkills,
 }: AuthModalProps) {
   const {
-    authConfig,
+    supabaseConfigured,
     authModalOpen,
     authModalTab,
     authReason,
     closeAuthModal,
     setAuthModalTab,
-    signIn,
+    signInWithSupabase,
+    signUpWithSupabase,
     signInWithGoogleSupabase,
   } = useAuth();
 
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [linkCollege, setLinkCollege] = useState(false);
   const [collegeCode, setCollegeCode] = useState("");
   const [collegeName, setCollegeName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
   if (!authModalOpen) return null;
 
   const submitForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setErr("");
+    setSuccessMsg("");
+
     if (!email.trim() || !email.includes("@")) {
       setErr("Please enter a valid email address.");
       return;
+    }
+    if (!password) {
+      setErr("Please enter your password.");
+      return;
+    }
+    if (mode === "signup") {
+      if (fullName.trim().length < 2) {
+        setErr("Please enter your full name (at least 2 characters).");
+        return;
+      }
+      if (password.length < 6) {
+        setErr("Password must be at least 6 characters long.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErr("Passwords do not match.");
+        return;
+      }
     }
     if (authModalTab === "tpo" && !collegeCode.trim()) {
       setErr("Enter a College Code (e.g. JECRC-2026) for Placement Cell access.");
       return;
     }
-    setBusy(true);
-    try {
-      await signIn({
-        email: email.trim(),
-        fullName: fullName.trim(),
-        role: authModalTab,
-        collegeCode:
-          authModalTab === "tpo"
-            ? collegeCode.trim().toUpperCase()
-            : linkCollege && collegeCode.trim()
-              ? collegeCode.trim().toUpperCase()
-              : null,
-        collegeName: authModalTab === "tpo" ? collegeName.trim() : null,
-        targetRole: currentRole,
-        city: currentCity,
-        branch: currentBranch,
-        skills: currentSkills,
-      });
-    } catch (error) {
-      setErr(error instanceof Error ? error.message : "Could not complete sign in.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
-  const quickDemo = async (tab: "student" | "tpo") => {
-    setErr("");
     setBusy(true);
     try {
-      if (tab === "tpo") {
-        await signIn({
-          email: "tpo@jecrc.ac.in",
-          fullName: "JECRC Placement Cell",
-          role: "tpo",
-          collegeCode: "JECRC-2026",
-          collegeName: "JECRC University Jaipur",
+      const resolvedCode =
+        authModalTab === "tpo"
+          ? collegeCode.trim().toUpperCase()
+          : linkCollege && collegeCode.trim()
+            ? collegeCode.trim().toUpperCase()
+            : null;
+
+      if (mode === "signup") {
+        const res = await signUpWithSupabase({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          role: authModalTab,
+          collegeCode: resolvedCode,
+          collegeName: authModalTab === "tpo" ? collegeName.trim() : null,
           targetRole: currentRole,
           city: currentCity,
           branch: currentBranch,
           skills: currentSkills,
         });
+        if (res.needsEmailConfirmation) {
+          setSuccessMsg(
+            `Account created for ${res.email}! Check your inbox to verify your email before signing in.`
+          );
+          setPassword("");
+          setConfirmPassword("");
+        }
       } else {
-        await signIn({
-          email: "student@skillgap.campus",
-          fullName: "Demo Student",
-          role: "student",
-          collegeCode: linkCollege && collegeCode.trim() ? collegeCode.trim().toUpperCase() : null,
+        await signInWithSupabase({
+          email: email.trim(),
+          password,
+          role: authModalTab,
+          collegeCode: resolvedCode,
+          collegeName: authModalTab === "tpo" ? collegeName.trim() : null,
           targetRole: currentRole,
           city: currentCity,
           branch: currentBranch,
@@ -103,7 +133,7 @@ export function AuthModal({
         });
       }
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Sign in failed.");
+      setErr(error instanceof Error ? error.message : "Could not complete authentication.");
     } finally {
       setBusy(false);
     }
@@ -131,10 +161,14 @@ export function AuthModal({
               style={{ background: "rgba(99, 102, 241, 0.16)", color: "var(--accent)" }}
             >
               <Lock className="h-3 w-3" aria-hidden="true" />
-              {authConfig.supabase_configured ? "Supabase Auth" : "Quick Sign In"}
+              Supabase Auth
             </span>
             <h2 id="auth-modal-title" className="mt-2 text-xl font-bold">
-              {authModalTab === "tpo" ? "Placement Cell (TPO) Portal" : "Sign in to SkillGap Campus"}
+              {authModalTab === "tpo"
+                ? "Placement Cell (TPO) Portal"
+                : mode === "signup"
+                  ? "Create SkillGap Account"
+                  : "Sign in to SkillGap Campus"}
             </h2>
             {authReason ? (
               <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--accent)" }}>
@@ -144,7 +178,7 @@ export function AuthModal({
               <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
                 {authModalTab === "tpo"
                   ? "Separate institutional workspace for college TPOs."
-                  : "Keep your profile private, or link your college code if enrolled in a campus drive."}
+                  : "Authenticate with your Supabase account to continue."}
               </p>
             )}
           </div>
@@ -197,10 +231,11 @@ export function AuthModal({
           </button>
         </div>
 
-        {authConfig.supabase_configured && (
+        {supabaseConfigured && (
           <button
             type="button"
-            onClick={() => signInWithGoogleSupabase(authModalTab, collegeCode)}
+            disabled={busy}
+            onClick={() => void signInWithGoogleSupabase(authModalTab, collegeCode)}
             className="btn-secondary mt-4 flex min-h-[42px] w-full items-center justify-center gap-2 text-xs font-semibold"
           >
             <Sparkles className="h-4 w-4 text-cyan-400" aria-hidden="true" />
@@ -208,9 +243,39 @@ export function AuthModal({
           </button>
         )}
 
-        <form onSubmit={submitForm} className="mt-4 space-y-3">
+        <form onSubmit={submitForm} className="mt-4 space-y-3" noValidate>
+          {mode === "signup" && (
+            <div>
+              <label
+                htmlFor="auth-name"
+                className="block text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: "var(--muted)" }}
+              >
+                {authModalTab === "tpo" ? "College / University Name" : "Full Name"}
+              </label>
+              <div className="relative mt-1">
+                <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 opacity-60" aria-hidden="true" />
+                <input
+                  id="auth-name"
+                  type="text"
+                  value={authModalTab === "tpo" ? collegeName : fullName}
+                  onChange={(e) =>
+                    authModalTab === "tpo" ? setCollegeName(e.target.value) : setFullName(e.target.value)
+                  }
+                  placeholder={authModalTab === "tpo" ? "JECRC University Jaipur" : "e.g. Aarav Sharma"}
+                  className="min-h-[40px] w-full rounded-xl border pl-9 pr-3 text-sm"
+                  style={{ background: "var(--elevated)", borderColor: "var(--border)", color: "var(--text)" }}
+                />
+              </div>
+            </div>
+          )}
+
           <div>
-            <label htmlFor="auth-email" className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+            <label
+              htmlFor="auth-email"
+              className="block text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--muted)" }}
+            >
               {authModalTab === "tpo" ? "Official TPO Email" : "Email Address"}
             </label>
             <div className="relative mt-1">
@@ -228,28 +293,66 @@ export function AuthModal({
           </div>
 
           <div>
-            <label htmlFor="auth-name" className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-              {authModalTab === "tpo" ? "College / University Name" : "Your Name (Optional)"}
+            <label
+              htmlFor="auth-password"
+              className="block text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--muted)" }}
+            >
+              Password
             </label>
             <div className="relative mt-1">
-              <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 opacity-60" aria-hidden="true" />
+              <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 opacity-60" aria-hidden="true" />
               <input
-                id="auth-name"
-                type="text"
-                value={authModalTab === "tpo" ? collegeName : fullName}
-                onChange={(e) =>
-                  authModalTab === "tpo" ? setCollegeName(e.target.value) : setFullName(e.target.value)
-                }
-                placeholder={authModalTab === "tpo" ? "JECRC University Jaipur" : "e.g. Aarav Sharma"}
-                className="min-h-[40px] w-full rounded-xl border pl-9 pr-3 text-sm"
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === "signup" ? "At least 6 characters" : "Enter your password"}
+                className="min-h-[40px] w-full rounded-xl border pl-9 pr-10 text-sm"
                 style={{ background: "var(--elevated)", borderColor: "var(--border)", color: "var(--text)" }}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-2.5 cursor-pointer rounded-lg p-1 opacity-70 hover:opacity-100"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
+          {mode === "signup" && (
+            <div>
+              <label
+                htmlFor="auth-confirm-password"
+                className="block text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: "var(--muted)" }}
+              >
+                Confirm Password
+              </label>
+              <div className="relative mt-1">
+                <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 opacity-60" aria-hidden="true" />
+                <input
+                  id="auth-confirm-password"
+                  type={showPassword ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  className="min-h-[40px] w-full rounded-xl border pl-9 pr-3 text-sm"
+                  style={{ background: "var(--elevated)", borderColor: "var(--border)", color: "var(--text)" }}
+                />
+              </div>
+            </div>
+          )}
+
           {authModalTab === "tpo" ? (
             <div>
-              <label htmlFor="tpo-code" className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+              <label
+                htmlFor="tpo-code"
+                className="block text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: "var(--muted)" }}
+              >
                 Campus TPO Code
               </label>
               <input
@@ -291,19 +394,28 @@ export function AuthModal({
               {err}
             </p>
           )}
+          {successMsg && (
+            <p className="text-xs font-medium" style={{ color: "#34d399" }}>
+              {successMsg}
+            </p>
+          )}
 
           <button
             type="submit"
             disabled={busy}
-            className="btn-primary flex min-h-[42px] w-full items-center justify-center gap-2 text-sm font-semibold"
+            className="btn-primary flex min-h-[42px] w-full items-center justify-center gap-2 text-sm font-semibold disabled:opacity-60"
           >
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
             <span>
               {busy
-                ? "Signing in..."
-                : authModalTab === "tpo"
-                  ? "Enter Placement Cell Portal"
-                  : "Continue"}
+                ? mode === "signup"
+                  ? "Creating account..."
+                  : "Signing in..."
+                : mode === "signup"
+                  ? "Create Account"
+                  : authModalTab === "tpo"
+                    ? "Enter Placement Cell Portal"
+                    : "Sign In"}
             </span>
           </button>
         </form>
@@ -312,20 +424,24 @@ export function AuthModal({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void quickDemo(authModalTab)}
+            onClick={() => {
+              setMode((prev) => (prev === "signin" ? "signup" : "signin"));
+              setErr("");
+              setSuccessMsg("");
+            }}
             className="cursor-pointer font-semibold hover:underline"
             style={{ color: "var(--accent)" }}
           >
-            {authModalTab === "tpo" ? "1-Click Demo TPO (JECRC-2026)" : "1-Click Demo Student"}
+            {mode === "signin" ? "Need an account? Sign Up" : "Already have an account? Sign In"}
           </button>
-          <button
-            type="button"
+          <Link
+            href={mode === "signin" ? "/login" : "/signup"}
             onClick={closeAuthModal}
-            className="cursor-pointer hover:underline"
+            className="hover:underline"
             style={{ color: "var(--muted)" }}
           >
-            Continue as Guest
-          </button>
+            Open full page →
+          </Link>
         </div>
       </div>
     </div>

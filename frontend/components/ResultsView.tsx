@@ -24,6 +24,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { fetchReportEvidence } from "@/lib/api";
 import { downloadStudentCsvReport, downloadStudentMarkdownReport } from "@/lib/reportExport";
 import type { AnalyzeResponse, RoadmapResponse, SkillDemandItem } from "@/lib/types";
 import { saveReportPayload } from "@/lib/reportStore";
@@ -44,13 +45,35 @@ interface ResultsViewProps {
   onOpenCompare?: () => void;
 }
 
-function handleExportPDF(result: AnalyzeResponse, roadmap: RoadmapResponse | null) {
+async function handleExportPDF(result: AnalyzeResponse, roadmap: RoadmapResponse | null, candidateName?: string) {
+  // Save payload first so it is available regardless of how the report tab opens.
+  // Uses localStorage so the data is readable from any new tab on the same origin.
+  let evidence = null;
+  try {
+    evidence = await fetchReportEvidence({
+      role: result.role,
+      city: result.city,
+      branch: result.branch,
+      skills: result.student_skills,
+    });
+  } catch (error) {
+    console.error("Could not load full report evidence:", error);
+  }
+
   saveReportPayload({
     analysis: result,
-    roadmap: roadmap,
+    roadmap,
+    evidence,
+    candidateName,
     generatedAt: new Date().toISOString(),
   });
-  window.open("/report", "_blank");
+
+  // Open report in a new tab. If the browser blocks the popup (returns null or 0),
+  // fall back to same-tab navigation — the user can hit Back to return to the dashboard.
+  const newTab = window.open("/report", "_blank");
+  if (!newTab || newTab.closed) {
+    window.location.assign("/report");
+  }
 }
 
 const AVATAR_PALETTE = [
@@ -116,7 +139,7 @@ export function ResultsView({
   onBackToForm,
   onOpenCompare,
 }: ResultsViewProps) {
-  const { openGuidedApply } = useAuth();
+  const { openGuidedApply, user } = useAuth();
   const [selectedSkill, setSelectedSkill] = useState<SkillDemandItem | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -280,7 +303,6 @@ export function ResultsView({
           </button>
           <button
             type="button"
-<<<<<<< Updated upstream
             onClick={() => downloadStudentCsvReport(result)}
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
             title="Download Excel-ready CSV spreadsheet"
@@ -300,14 +322,20 @@ export function ResultsView({
           <button
             type="button"
             onClick={() => window.print()}
-=======
-            onClick={() => handleExportPDF(result, roadmap)}
->>>>>>> Stashed changes
+            className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
+            title="Print this report or save it as a PDF"
+          >
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Print / PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportPDF(result, roadmap, user?.full_name || undefined)}
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
             title="Open professional PDF report in a new tab"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>PDF Report</span>
+            <span>Export PDF</span>
           </button>
           <button
             type="button"

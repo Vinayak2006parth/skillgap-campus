@@ -311,8 +311,8 @@ def extract_skills_deterministic(
     return required, nice, level
 
 
-def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int]:
-    """Parse PDF, DOCX, or plain-text resume bytes purely in-memory and return canonical skills."""
+def extract_text_from_document_bytes(filename: str, raw_bytes: bytes) -> str:
+    """Extract raw text from PDF, DOCX, or plain-text bytes purely in-memory."""
     lower_name = (filename or "").lower()
     text = ""
 
@@ -332,6 +332,12 @@ def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[L
         except UnicodeDecodeError:
             text = raw_bytes.decode("latin-1", errors="ignore")
 
+    return text
+
+
+def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int]:
+    """Parse PDF, DOCX, or plain-text resume bytes purely in-memory and return canonical skills."""
+    text = extract_text_from_document_bytes(filename, raw_bytes)
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
         return [], 0

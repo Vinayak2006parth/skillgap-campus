@@ -1,12 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Session } from "@supabase/supabase-js";
 import {
   evaluateSmartAlerts,
   fetchAuthConfig,
   fetchUserApplications,
   syncAuthSession,
 } from "./api";
+import { getSupabaseClient, isSupabaseEnvConfigured } from "./supabase";
 import type {
   ApplicationRecord,
   AuthConfigResponse,
@@ -28,8 +31,40 @@ interface SignInParams {
   accessToken?: string | null;
 }
 
+export interface SupabaseSignUpParams {
+  fullName: string;
+  email: string;
+  password: string;
+  role?: "student" | "tpo";
+  collegeCode?: string | null;
+  collegeName?: string | null;
+  targetRole?: string;
+  city?: string;
+  branch?: string;
+  skills?: string[];
+}
+
+export interface SupabaseSignInParams {
+  email: string;
+  password: string;
+  role?: "student" | "tpo";
+  collegeCode?: string | null;
+  collegeName?: string | null;
+  targetRole?: string;
+  city?: string;
+  branch?: string;
+  skills?: string[];
+}
+
+export interface SignUpResult {
+  needsEmailConfirmation: boolean;
+  email: string;
+}
+
 interface AuthContextValue {
   user: UserProfileResponse | null;
+  authReady: boolean;
+  supabaseConfigured: boolean;
   authConfig: AuthConfigResponse;
   authModalOpen: boolean;
   authModalTab: "student" | "tpo";
@@ -42,10 +77,12 @@ interface AuthContextValue {
   openAuthModal: (tab?: "student" | "tpo", reason?: string) => void;
   closeAuthModal: () => void;
   setAuthModalTab: (tab: "student" | "tpo") => void;
-  requireAuth: (reason: string, afterLogin: () => void, tab?: "student" | "tpo") => void;
+  requireAuth: (reason: string, afterLogin: () => void, tab?: "student" | "tpo", redirectNext?: string) => void;
   signIn: (params: SignInParams) => Promise<UserProfileResponse>;
-  signInWithGoogleSupabase: (tab: "student" | "tpo", collegeCode?: string) => void;
-  signOut: () => void;
+  signUpWithSupabase: (params: SupabaseSignUpParams) => Promise<SignUpResult>;
+  signInWithSupabase: (params: SupabaseSignInParams) => Promise<UserProfileResponse>;
+  signInWithGoogleSupabase: (tab: "student" | "tpo", collegeCode?: string) => Promise<void>;
+  signOut: () => Promise<void>;
   openGuidedApply: (job: GuidedApplyTarget) => void;
   closeGuidedApply: () => void;
   addLoggedApplication: (app: ApplicationRecord) => void;
@@ -64,10 +101,32 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const USER_STORAGE_KEY = "sgc-auth-user";
 const ALERTS_PREF_KEY = "sgc-desktop-alerts";
+const PENDING_APPLY_KEY = "sgc-pending-apply-job";
+
+function formatAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "Invalid email or password. Please check your credentials and try again.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Please confirm your email address using the verification link sent to your inbox before signing in.";
+  }
+  if (lower.includes("user already registered") || lower.includes("already been registered")) {
+    return "An account with this email already exists. Please sign in instead.";
+  }
+  if (lower.includes("password should be at least")) {
+    return "Password must be at least 6 characters long.";
+  }
+  return message;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfileResponse | null>(null);
-  const [authConfig, setAuthConfig] = useState<AuthConfigResponse>({ supabase_configured: false });
+  const [authReady, setAuthReady] = useState(false);
+  const [authConfig, setAuthConfig] = useState<AuthConfigResponse>({
+    supabase_configured: isSupabaseEnvConfigured(),
+  });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<"student" | "tpo">("student");
   const [authReason, setAuthReason] = useState("");
@@ -79,80 +138,201 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const pendingActionRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    const rafId = requestAnimationFrame(() => {
-      if (typeof window !== "undefined") {
-        if ("Notification" in window) {
-          setDesktopPerm(Notification.permission);
-          try {
-            const pref = localStorage.getItem(ALERTS_PREF_KEY);
-            setDesktopAlertsEnabled(pref === "1" && Notification.permission === "granted");
-          } catch {
-            // ignore storage errors
-          }
-        } else {
-          setDesktopPerm("unsupported");
-        }
+  const supabase = useMemo(
+    () => getSupabaseClient(authConfig.supabase_url, authConfig.supabase_anon_key),
+    [authConfig.supabase_url, authConfig.supabase_anon_key]
+  );
 
+  const supabaseConfigured = Boolean(supabase);
+
+  const syncSessionProfile = useCallback(
+    async (
+      session: Session,
+      overrides?: Partial<Omit<SignInParams, "email" | "accessToken">>
+    ): Promise<UserProfileResponse> => {
+      const sbUser = session.user;
+      const meta = (sbUser.user_metadata || {}) as Record<string, unknown>;
+      const resolvedEmail = sbUser.email || "";
+      const resolvedName =
+        overrides?.fullName?.trim() ||
+        (typeof meta.full_name === "string" ? meta.full_name.trim() : "") ||
+        resolvedEmail.split("@")[0] ||
+        "Student";
+      const resolvedRole: "student" | "tpo" =
+        overrides?.role || (meta.role === "tpo" ? "tpo" : "student");
+      const resolvedCollegeCode =
+        overrides?.collegeCode ??
+        (typeof meta.college_code === "string" && meta.college_code.trim()
+          ? meta.college_code.trim().toUpperCase()
+          : null);
+
+      const client = getSupabaseClient(authConfig.supabase_url, authConfig.supabase_anon_key);
+      if (client) {
         try {
-          const raw = localStorage.getItem(USER_STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw) as UserProfileResponse;
-            if (parsed?.user_id) {
-              setUser(parsed);
-              void fetchUserApplications(parsed.user_id).then(setApplications).catch(() => {});
-            }
-          }
+          await client.from("profiles").upsert(
+            {
+              id: sbUser.id,
+              full_name: resolvedName,
+              email: resolvedEmail,
+              role: resolvedRole,
+            },
+            { onConflict: "id" }
+          );
         } catch {
-          // ignore storage errors
+          // profiles table may not be created yet; do not block login
         }
+      }
 
-        // Handle returning Supabase Google OAuth hash token if present
-        if (window.location.hash && window.location.hash.includes("access_token=")) {
-          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-          const token = hashParams.get("access_token");
-          if (token) {
-            let pendingRole: "student" | "tpo" = "student";
-            let pendingCode: string | null = null;
-            try {
-              const savedMeta = sessionStorage.getItem("sgc-oauth-meta");
-              if (savedMeta) {
-                const parsedMeta = JSON.parse(savedMeta) as { role?: "student" | "tpo"; collegeCode?: string };
-                if (parsedMeta.role === "tpo") pendingRole = "tpo";
-                pendingCode = parsedMeta.collegeCode || null;
-                sessionStorage.removeItem("sgc-oauth-meta");
-              }
-            } catch {
-              // ignore
-            }
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
-            void syncAuthSession({
-              access_token: token,
-              email: "google-user@skillgap.local",
-              role: pendingRole,
-              college_code: pendingCode,
-            })
-              .then((profile) => {
-                setUser(profile);
-                try {
-                  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
-                } catch {
-                  // ignore
-                }
-                void fetchUserApplications(profile.user_id).then(setApplications).catch(() => {});
-              })
-              .catch(() => {});
+      let profile: UserProfileResponse;
+      try {
+        profile = await syncAuthSession({
+          access_token: session.access_token,
+          user_id: sbUser.id,
+          email: resolvedEmail,
+          full_name: resolvedName,
+          role: resolvedRole,
+          college_code: resolvedCollegeCode,
+          college_name: overrides?.collegeName ?? null,
+          target_role: overrides?.targetRole,
+          city: overrides?.city,
+          branch: overrides?.branch,
+          skills: overrides?.skills,
+        });
+      } catch {
+        profile = {
+          user_id: sbUser.id,
+          email: resolvedEmail,
+          full_name: resolvedName,
+          role: resolvedRole,
+          college_code: resolvedCollegeCode,
+          college_name: overrides?.collegeName ?? null,
+          target_role: overrides?.targetRole || "Web Developer",
+          city: overrides?.city || "Jaipur",
+          branch: overrides?.branch || "CSE",
+          skills: overrides?.skills || [],
+          desktop_alerts: false,
+          days_inactive: 0,
+          is_inactive: false,
+          auth_mode: "supabase",
+          created_at: sbUser.created_at || new Date().toISOString(),
+        };
+      }
+
+      setUser(profile);
+      try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
+      } catch {
+        // ignore storage errors
+      }
+      void fetchUserApplications(profile.user_id).then(setApplications).catch(() => {});
+      return profile;
+    },
+    [authConfig.supabase_url, authConfig.supabase_anon_key]
+  );
+
+  // Initialize notifications + fetch backend auth config
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      if ("Notification" in window) {
+        setDesktopPerm(Notification.permission);
+        try {
+          const pref = localStorage.getItem(ALERTS_PREF_KEY);
+          setDesktopAlertsEnabled(pref === "1" && Notification.permission === "granted");
+        } catch {
+          // ignore
+        }
+      } else {
+        setDesktopPerm("unsupported");
+      }
+    }
+
+    let cancelled = false;
+    fetchAuthConfig()
+      .then((cfg) => {
+        if (!cancelled) {
+          setAuthConfig((prev) => ({
+            supabase_configured: cfg.supabase_configured || isSupabaseEnvConfigured(),
+            supabase_url: cfg.supabase_url ?? prev.supabase_url,
+            supabase_anon_key: cfg.supabase_anon_key ?? prev.supabase_anon_key,
+          }));
+        }
+      })
+      .catch(() => {
+        // Backend config optional if NEXT_PUBLIC_SUPABASE_* is set
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load initial Supabase session & listen to auth state changes
+  useEffect(() => {
+    let mounted = true;
+
+    if (!supabase) {
+      // Fallback: restore local user if Supabase is not yet configured
+      try {
+        const raw = localStorage.getItem(USER_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as UserProfileResponse;
+          if (parsed?.user_id) {
+            setUser(parsed);
+            void fetchUserApplications(parsed.user_id).then(setApplications).catch(() => {});
           }
         }
+      } catch {
+        // ignore
+      }
+      setAuthReady(true);
+      return;
+    }
+
+    void supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        if (data.session) {
+          await syncSessionProfile(data.session);
+        } else {
+          setUser(null);
+          try {
+            localStorage.removeItem(USER_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .finally(() => {
+        if (mounted) setAuthReady(true);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === "SIGNED_OUT" || !session) {
+        setUser(null);
+        setApplications([]);
+        try {
+          localStorage.removeItem(USER_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+      } else if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED" ||
+        event === "USER_UPDATED"
+      ) {
+        void syncSessionProfile(session);
       }
     });
 
-    fetchAuthConfig()
-      .then(setAuthConfig)
-      .catch(() => {});
-
-    return () => cancelAnimationFrame(rafId);
-  }, []);
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [supabase, syncSessionProfile]);
 
   const openAuthModal = useCallback((tab: "student" | "tpo" = "student", reason = "") => {
     setAuthModalTab(tab);
@@ -167,9 +347,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requireAuth = useCallback(
-    (reason: string, afterLogin: () => void, tab: "student" | "tpo" = "student") => {
+    (
+      reason: string,
+      afterLogin: () => void,
+      tab: "student" | "tpo" = "student",
+      redirectNext?: string
+    ) => {
       if (user && (tab === "student" || user.role === tab)) {
         afterLogin();
+        return;
+      }
+      if (!user) {
+        const target =
+          redirectNext ||
+          (typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/");
+        router.push(`/login?next=${encodeURIComponent(target)}`);
         return;
       }
       pendingActionRef.current = afterLogin;
@@ -177,7 +369,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthReason(reason);
       setAuthModalOpen(true);
     },
-    [user]
+    [user, router]
   );
 
   const signIn = useCallback(async (params: SignInParams): Promise<UserProfileResponse> => {
@@ -211,43 +403,180 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return profile;
   }, []);
 
+  const signUpWithSupabase = useCallback(
+    async (params: SupabaseSignUpParams): Promise<SignUpResult> => {
+      if (!supabase) {
+        throw new Error(
+          "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in frontend/.env."
+        );
+      }
+
+      const role = params.role || "student";
+      const cleanEmail = params.email.trim().toLowerCase();
+      const cleanName = params.fullName.trim();
+      const cleanCode = params.collegeCode?.trim().toUpperCase() || null;
+
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password: params.password,
+        options: {
+          emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/login` : undefined,
+          data: {
+            full_name: cleanName,
+            role,
+            college_code: cleanCode,
+          },
+        },
+      });
+
+      if (error) {
+        throw new Error(formatAuthError(error.message));
+      }
+
+      // Supabase returns an empty identities array when email already exists and confirmation is enabled
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error("An account with this email already exists. Please sign in instead.");
+      }
+
+      if (data.session) {
+        await syncSessionProfile(data.session, {
+          fullName: cleanName,
+          role,
+          collegeCode: cleanCode,
+          collegeName: params.collegeName,
+          targetRole: params.targetRole,
+          city: params.city,
+          branch: params.branch,
+          skills: params.skills,
+        });
+        setAuthModalOpen(false);
+        setAuthReason("");
+        const resume = pendingActionRef.current;
+        pendingActionRef.current = null;
+        if (resume) requestAnimationFrame(() => resume());
+        return { needsEmailConfirmation: false, email: cleanEmail };
+      }
+
+      return { needsEmailConfirmation: true, email: cleanEmail };
+    },
+    [supabase, syncSessionProfile]
+  );
+
+  const signInWithSupabase = useCallback(
+    async (params: SupabaseSignInParams): Promise<UserProfileResponse> => {
+      if (!supabase) {
+        throw new Error(
+          "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in frontend/.env."
+        );
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: params.email.trim().toLowerCase(),
+        password: params.password,
+      });
+
+      if (error) {
+        throw new Error(formatAuthError(error.message));
+      }
+      if (!data.session) {
+        throw new Error("Unable to establish a session. Please verify your email or try again.");
+      }
+
+      const profile = await syncSessionProfile(data.session, {
+        role: params.role,
+        collegeCode: params.collegeCode,
+        collegeName: params.collegeName,
+        targetRole: params.targetRole,
+        city: params.city,
+        branch: params.branch,
+        skills: params.skills,
+      });
+
+      setAuthModalOpen(false);
+      setAuthReason("");
+      const resume = pendingActionRef.current;
+      pendingActionRef.current = null;
+      if (resume) {
+        requestAnimationFrame(() => resume());
+      }
+      return profile;
+    },
+    [supabase, syncSessionProfile]
+  );
+
   const signInWithGoogleSupabase = useCallback(
-    (tab: "student" | "tpo", collegeCode?: string) => {
-      if (!authConfig.supabase_configured || !authConfig.supabase_url) return;
+    async (tab: "student" | "tpo", collegeCode?: string) => {
+      if (!supabase) return;
       try {
         sessionStorage.setItem("sgc-oauth-meta", JSON.stringify({ role: tab, collegeCode: collegeCode || "" }));
       } catch {
         // ignore
       }
-      const redirectTo = window.location.origin;
-      const targetUrl = `${authConfig.supabase_url.replace(/\/$/, "")}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign(targetUrl);
+      await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
     },
-    [authConfig]
+    [supabase]
   );
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
+    if (supabase) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // ignore network errors during signOut
+      }
+    }
     setUser(null);
     setApplications([]);
+    setAlerts(null);
     pendingActionRef.current = null;
     try {
       localStorage.removeItem(USER_STORAGE_KEY);
     } catch {
       // ignore
     }
-  }, []);
+  }, [supabase]);
 
   const openGuidedApply = useCallback(
     (job: GuidedApplyTarget) => {
-      requireAuth(
-        `Sign in once to generate a tailored pitch & apply to ${job.company}`,
-        () => setApplyTarget(job),
-        "student"
-      );
+      if (!user) {
+        try {
+          sessionStorage.setItem(PENDING_APPLY_KEY, JSON.stringify(job));
+        } catch {
+          // ignore
+        }
+        const target =
+          typeof window !== "undefined"
+            ? `${window.location.pathname}${window.location.search || "?view=results"}`
+            : "/?view=results";
+        router.push(`/login?next=${encodeURIComponent(target)}`);
+        return;
+      }
+      setApplyTarget(job);
     },
-    [requireAuth]
+    [user, router]
   );
+
+  // Restore any pending Guided Apply target after login redirect
+  useEffect(() => {
+    if (!authReady || !user) return;
+    try {
+      const raw = sessionStorage.getItem(PENDING_APPLY_KEY);
+      if (raw) {
+        sessionStorage.removeItem(PENDING_APPLY_KEY);
+        const parsed = JSON.parse(raw) as GuidedApplyTarget;
+        if (parsed?.job_id) {
+          setApplyTarget(parsed);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [authReady, user]);
 
   const closeGuidedApply = useCallback(() => {
     setApplyTarget(null);
@@ -341,6 +670,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        authReady,
+        supabaseConfigured,
         authConfig,
         authModalOpen,
         authModalTab,
@@ -355,6 +686,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthModalTab,
         requireAuth,
         signIn,
+        signUpWithSupabase,
+        signInWithSupabase,
         signInWithGoogleSupabase,
         signOut,
         openGuidedApply,

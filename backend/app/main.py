@@ -1,5 +1,6 @@
 import base64
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import AsyncIterator, List, Optional, Tuple
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,8 @@ from app.models import (
     CampusReportResponse,
     InternshipsRequest,
     InternshipsResponse,
+    LinkedInVerifyRequest,
+    LinkedInVerifyResponse,
     NormalizedPosting,
     RecommendRolesRequest,
     RecommendRolesResponse,
@@ -23,6 +26,8 @@ from app.models import (
     ResumeParseResponse,
     RoadmapRequest,
     RoadmapResponse,
+    ReportEvidenceResponse,
+    ReportPosting,
     SkillDemandItem,
     SmartAlertsRequest,
     SmartAlertsResponse,
@@ -60,6 +65,7 @@ from app.services.scoring import (
     extract_hiring_companies,
 )
 from app.services.skills import extract_skills_from_resume_bytes, normalize_skill_list
+from app.services.linkedin_verify import verify_resume_against_linkedin
 from app.services.videos import fetch_videos_for_skills
 
 
@@ -195,6 +201,41 @@ async def analyze_student(req: AnalyzeRequest) -> AnalyzeResponse:
     )
 
 
+@app.post("/report-data", response_model=ReportEvidenceResponse)
+async def report_data(req: AnalyzeRequest) -> ReportEvidenceResponse:
+    """Return complete cached job and extracted-skill evidence for PDF reports."""
+    postings, _ = await fetch_postings_for_role(
+        role=req.role,
+        city=req.city,
+        target_count=50,
+        force_refresh=req.force_refresh,
+        remote_only=req.remote_only,
+    )
+    if not postings:
+        raise HTTPException(status_code=404, detail=f"No postings found for '{req.role}' in '{req.city}'.")
+
+    extractions, _, extraction_mode = await extract_skills_for_postings(postings)
+    extraction_by_id = {item.job_id: item for item in extractions}
+    return ReportEvidenceResponse(
+        role=req.role,
+        city=req.city,
+        collected_at=datetime.now(timezone.utc).isoformat(),
+        extraction_mode=extraction_mode,
+        postings=[
+            ReportPosting(
+                posting=posting,
+                required_skills=extraction_by_id[posting.job_id].required_skills
+                if posting.job_id in extraction_by_id
+                else [],
+                nice_to_have=extraction_by_id[posting.job_id].nice_to_have
+                if posting.job_id in extraction_by_id
+                else [],
+            )
+            for posting in postings
+        ],
+    )
+
+
 @app.post("/roadmap", response_model=RoadmapResponse)
 async def create_roadmap(req: RoadmapRequest) -> RoadmapResponse:
     return await build_roadmap(
@@ -273,6 +314,14 @@ async def extract_resume_skills(req: ResumeParseRequest) -> ResumeParseResponse:
     )
 
 
+@app.post("/verify-linkedin", response_model=LinkedInVerifyResponse)
+async def verify_linkedin(req: LinkedInVerifyRequest) -> LinkedInVerifyResponse:
+    try:
+        return await verify_resume_against_linkedin(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/recommend-roles", response_model=RecommendRolesResponse)
 async def recommend_roles(req: RecommendRolesRequest) -> RecommendRolesResponse:
     return await recommend_roles_for_student(
@@ -313,19 +362,38 @@ def auth_config() -> AuthConfigResponse:
 
 @app.post("/auth/session", response_model=UserProfileResponse)
 async def upsert_auth_session(req: AuthSessionRequest) -> UserProfileResponse:
+    supabase_enabled = bool(
+        (settings.supabase_url or "").strip()
+        and (settings.supabase_anon_key or settings.supabase_key or "").strip()
+    )
     resolved_uid = req.user_id
     resolved_email = req.email
+    resolved_name = req.full_name
     auth_mode = "local"
-    if req.access_token:
+
+    if supabase_enabled or req.access_token:
+        if not req.access_token or not req.access_token.strip():
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication token is required when Supabase Auth is enabled.",
+            )
         sb_user = await verify_supabase_token(req.access_token)
-        if sb_user:
-            resolved_uid = str(sb_user.get("id") or resolved_uid or "")
-            resolved_email = str(sb_user.get("email") or resolved_email)
-            auth_mode = "supabase"
+        if not sb_user:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired Supabase session token.",
+            )
+        resolved_uid = str(sb_user.get("id") or "")
+        resolved_email = str(sb_user.get("email") or "")
+        meta = sb_user.get("user_metadata") if isinstance(sb_user.get("user_metadata"), dict) else {}
+        if isinstance(meta, dict) and isinstance(meta.get("full_name"), str) and meta.get("full_name").strip():
+            resolved_name = meta["full_name"].strip()
+        auth_mode = "supabase"
+
     return upsert_user_profile(
         user_id=resolved_uid,
         email=resolved_email,
-        full_name=req.full_name,
+        full_name=resolved_name,
         role=req.role,
         college_code=req.college_code,
         college_name=req.college_name,

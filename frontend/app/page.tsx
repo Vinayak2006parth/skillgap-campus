@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
   FileText,
+  Loader2,
   Map as MapIcon,
   Search,
   Sparkles,
@@ -22,7 +24,7 @@ import { RoleCompareView } from "@/components/RoleCompareView";
 import { RoleFinderView } from "@/components/RoleFinderView";
 import { StudentForm } from "@/components/StudentForm";
 import { analyzeStudent, fetchRolesMeta, generateRoadmap } from "@/lib/api";
-import { AuthProvider, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { DEFAULT_ROLES } from "@/lib/skillCatalog";
 import type { AnalyzeResponse, RoadmapResponse } from "@/lib/types";
 
@@ -37,15 +39,14 @@ const LOADING_STEPS = [
 ];
 
 export default function HomePage() {
-  return (
-    <AuthProvider>
-      <HomeContent />
-    </AuthProvider>
-  );
+  return <HomeContent />;
 }
 
+const LAST_ANALYSIS_KEY = "sgc-last-analysis";
+
 function HomeContent() {
-  const { refreshAlerts } = useAuth();
+  const router = useRouter();
+  const { user, authReady, refreshAlerts } = useAuth();
   const [view, setView] = useState<AppView>("form");
   const [roles, setRoles] = useState<string[]>(DEFAULT_ROLES);
   const [cities, setCities] = useState<string[]>(DEFAULT_CITIES);
@@ -90,6 +91,14 @@ function HomeContent() {
           force_refresh: forceRefresh,
         });
         setAnalysis(res);
+        try {
+          sessionStorage.setItem(
+            LAST_ANALYSIS_KEY,
+            JSON.stringify({ analysis: res, role: params.role, city: params.city, branch: params.branch, skills: params.skills })
+          );
+        } catch {
+          // ignore storage errors
+        }
         setView("results");
         setHasUnseenResults(false);
         void refreshAlerts({
@@ -99,21 +108,25 @@ function HomeContent() {
           matchScore: res.match_score,
         });
 
-        // Automatically build the 30-day roadmap from top missing skills
-        const topMissing = res.missing_skills.slice(0, 5).map((m) => m.skill);
-        setRoadmapLoading(true);
-        try {
-          const plan = await generateRoadmap({
-            role: res.role,
-            city: res.city,
-            missing_skills: topMissing,
-            force_refresh: forceRefresh,
-          });
-          setRoadmap(plan);
-        } catch {
+        // Personalized 30-day roadmap requires authentication
+        if (user) {
+          const topMissing = res.missing_skills.slice(0, 5).map((m) => m.skill);
+          setRoadmapLoading(true);
+          try {
+            const plan = await generateRoadmap({
+              role: res.role,
+              city: res.city,
+              missing_skills: topMissing,
+              force_refresh: forceRefresh,
+            });
+            setRoadmap(plan);
+          } catch {
+            setRoadmap(null);
+          } finally {
+            setRoadmapLoading(false);
+          }
+        } else {
           setRoadmap(null);
-        } finally {
-          setRoadmapLoading(false);
         }
       } catch (err) {
         setError(
@@ -186,8 +199,12 @@ function HomeContent() {
     await runAnalysisWithParams({ role, city, branch, skills }, forceRefresh);
   };
 
-  const handleGenerateRoadmapOnly = async () => {
+  const handleGenerateRoadmapOnly = useCallback(async () => {
     if (!analysis) return;
+    if (!user) {
+      router.push(`/login?next=${encodeURIComponent("/?view=results&unlock=roadmap")}`);
+      return;
+    }
     setRoadmapLoading(true);
     try {
       const plan = await generateRoadmap({
@@ -201,14 +218,26 @@ function HomeContent() {
     } finally {
       setRoadmapLoading(false);
     }
-  };
+  }, [analysis, user, router]);
 
   const handleAdoptComparedRole = async (adoptedRole: string, res: AnalyzeResponse) => {
     setRole(adoptedRole);
     setCity(res.city);
     setAnalysis(res);
+    try {
+      sessionStorage.setItem(
+        LAST_ANALYSIS_KEY,
+        JSON.stringify({ analysis: res, role: adoptedRole, city: res.city, branch, skills })
+      );
+    } catch {
+      // ignore
+    }
     setView("results");
     setHasUnseenResults(false);
+    if (!user) {
+      setRoadmap(null);
+      return;
+    }
     setRoadmapLoading(true);
     try {
       const plan = await generateRoadmap({
@@ -225,9 +254,67 @@ function HomeContent() {
   };
 
   const handleNavigate = (nextView: AppView) => {
+    if (nextView === "campus" && !user) {
+      router.push(`/login?next=${encodeURIComponent("/?view=campus")}`);
+      return;
+    }
     if (nextView === "results") setHasUnseenResults(false);
     setView(nextView);
   };
+
+  // Restore saved analysis & honor ?view= / ?unlock=roadmap after login redirect
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let restoredAnalysis: AnalyzeResponse | null = null;
+    try {
+      const raw = sessionStorage.getItem(LAST_ANALYSIS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          analysis?: AnalyzeResponse;
+          role?: string;
+          city?: string;
+          branch?: string;
+          skills?: string[];
+        };
+        if (parsed.analysis) {
+          restoredAnalysis = parsed.analysis;
+          setAnalysis(parsed.analysis);
+        }
+        if (parsed.role) setRole(parsed.role);
+        if (parsed.city) setCity(parsed.city);
+        if (parsed.branch) setBranch(parsed.branch);
+        if (Array.isArray(parsed.skills)) setSkills(parsed.skills);
+      }
+    } catch {
+      // ignore
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const reqView = params.get("view") as AppView | null;
+    const unlock = params.get("unlock");
+    if (reqView === "campus") {
+      if (authReady && !user) {
+        router.replace(`/login?next=${encodeURIComponent("/?view=campus")}`);
+        return;
+      }
+      if (user) setView("campus");
+    } else if (reqView === "results" && restoredAnalysis) {
+      setView("results");
+      if (unlock === "roadmap" && user) {
+        setRoadmapLoading(true);
+        void generateRoadmap({
+          role: restoredAnalysis.role,
+          city: restoredAnalysis.city,
+          missing_skills: restoredAnalysis.missing_skills.slice(0, 5).map((m) => m.skill),
+        })
+          .then(setRoadmap)
+          .catch(() => setRoadmap(null))
+          .finally(() => setRoadmapLoading(false));
+      }
+    } else if (reqView && ["form", "finder", "internships", "compare"].includes(reqView)) {
+      setView(reqView);
+    }
+  }, [authReady, user, router]);
 
   const progressPct = Math.round(((stepIdx + 1) / LOADING_STEPS.length) * 100);
 
@@ -586,7 +673,7 @@ function HomeContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setView("campus")}
+                onClick={() => handleNavigate("campus")}
                 className="cursor-pointer hover:underline"
               >
                 Placement Cell

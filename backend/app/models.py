@@ -168,6 +168,24 @@ class AnalyzeResponse(BaseModel):
     unlock_opportunities: List[UnlockedJobOpportunity] = Field(default_factory=list)
 
 
+class ReportPosting(BaseModel):
+    """One source posting paired with the skills extracted for report evidence."""
+
+    posting: NormalizedPosting
+    required_skills: List[str] = Field(default_factory=list)
+    nice_to_have: List[str] = Field(default_factory=list)
+
+
+class ReportEvidenceResponse(BaseModel):
+    """Full report-specific evidence without expanding the dashboard analysis payload."""
+
+    role: str
+    city: str
+    collected_at: str
+    extraction_mode: Literal["gemini", "deterministic_fallback", "mixed"]
+    postings: List[ReportPosting] = Field(default_factory=list)
+
+
 class SearchResource(BaseModel):
     title: str
     url: str
@@ -533,3 +551,60 @@ class SmartAlertsRequest(BaseModel):
 class SmartAlertsResponse(BaseModel):
     eligible_count: int = 0
     alerts: List[SmartAlertItem] = Field(default_factory=list)
+
+
+VerificationStatus = Literal[
+    "Verified Match",
+    "Partial Match",
+    "Mismatch",
+    "Not Found",
+    "Unable to Verify",
+]
+
+
+class LinkedInVerifyRequest(BaseModel):
+    linkedin_url: str = Field(..., min_length=1, max_length=500)
+    resume_skills: List[str] = Field(default_factory=list)
+    resume_text: str = ""
+    resume_filename: Optional[str] = None
+    resume_file_base64: Optional[str] = None
+    linkedin_pdf_filename: Optional[str] = None
+    linkedin_pdf_base64: Optional[str] = None
+    linkedin_fallback_text: str = ""
+    force_refresh: bool = False
+
+
+class VerificationCheckItem(BaseModel):
+    category: Literal[
+        "Skills",
+        "Employment History",
+        "Education",
+        "Certifications",
+        "Projects & Experience",
+    ]
+    status: VerificationStatus
+    matched_items: List[str] = Field(default_factory=list)
+    review_items: List[str] = Field(default_factory=list)
+    evidence: str
+
+
+class LinkedInProfileSummary(BaseModel):
+    name: Optional[str] = None
+    headline: Optional[str] = None
+    profile_url: str
+    skills: List[str] = Field(default_factory=list)
+    experience: List[str] = Field(default_factory=list)
+    education: List[str] = Field(default_factory=list)
+    certifications: List[str] = Field(default_factory=list)
+    projects: List[str] = Field(default_factory=list)
+
+
+class LinkedInVerifyResponse(BaseModel):
+    overall_status: VerificationStatus
+    source: Literal["scrapingdog_live", "scrapingdog_cached", "linkedin_pdf_fallback", "linkedin_text_fallback", "unavailable"]
+    summary_message: str
+    disclaimer: str
+    profile: Optional[LinkedInProfileSummary] = None
+    checks: List[VerificationCheckItem] = Field(default_factory=list)
+    can_proceed: bool = False
+    requires_review: bool = False

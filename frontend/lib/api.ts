@@ -4,9 +4,11 @@ import type {
   AuthConfigResponse,
   CampusReportResponse,
   InternshipsResponse,
+  LinkedInVerifyResponse,
   RecommendRolesResponse,
   ResumeParseResponse,
   RoadmapResponse,
+  ReportEvidenceResponse,
   RolesMetadata,
   SmartAlertsResponse,
   SurveyResponse,
@@ -60,6 +62,20 @@ export function analyzeStudent(payload: {
   remote_only?: boolean;
 }): Promise<AnalyzeResponse> {
   return requestJSON<AnalyzeResponse>("/analyze", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchReportEvidence(payload: {
+  role: string;
+  city: string;
+  branch: string;
+  skills: string[];
+  force_refresh?: boolean;
+  remote_only?: boolean;
+}): Promise<ReportEvidenceResponse> {
+  return requestJSON<ReportEvidenceResponse>("/report-data", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -226,6 +242,23 @@ export function evaluateSmartAlerts(payload: {
   simulate_inactive?: boolean;
 }): Promise<SmartAlertsResponse> {
   return requestJSON<SmartAlertsResponse>("/alerts/evaluate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyLinkedInProfile(payload: {
+  linkedin_url: string;
+  resume_skills: string[];
+  resume_text?: string;
+  resume_filename?: string | null;
+  resume_file_base64?: string | null;
+  linkedin_pdf_filename?: string | null;
+  linkedin_pdf_base64?: string | null;
+  linkedin_fallback_text?: string;
+  force_refresh?: boolean;
+}): Promise<LinkedInVerifyResponse> {
+  return requestJSON<LinkedInVerifyResponse>("/verify-linkedin", {
     method: "POST",
     body: JSON.stringify(payload),
   });

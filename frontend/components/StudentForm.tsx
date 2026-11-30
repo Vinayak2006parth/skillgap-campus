@@ -7,7 +7,7 @@ import {
   ArrowRight,
   BarChart2,
   Briefcase,
-  Calendar,
+  Calendar, 
   ChevronDown,
   Columns2,
   FileText,
@@ -19,7 +19,11 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { extractResumeSkillsFromFile } from "@/lib/api";
+import { extractResumeSkillsFromFile, verifyLinkedInProfile } from "@/lib/api";
+import type { LinkedInVerifyResponse } from "@/lib/types";
+import { LinkedInVerificationPanel } from "./LinkedInVerificationPanel";
+
+
 import {
   getSuggestedSkillsForRole,
   searchRoles,
@@ -131,10 +135,20 @@ export function StudentForm({
   const [resumeText, setResumeText] = useState("");
   const [resumeImportedCount, setResumeImportedCount] = useState<number | null>(null);
   const [resumeFileName, setResumeFileName] = useState("");
+  const [resumeFileBase64, setResumeFileBase64] = useState<string | null>(null);
   const [resumeParsing, setResumeParsing] = useState(false);
   const [resumeParseErr, setResumeParseErr] = useState("");
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [linkedinUrlError, setLinkedinUrlError] = useState("");
+  const [linkedinPdfName, setLinkedinPdfName] = useState("");
+  const [linkedinPdfBase64, setLinkedinPdfBase64] = useState<string | null>(null);
+  const [linkedinFallbackText, setLinkedinFallbackText] = useState("");
+  const [verifyingLinkedin, setVerifyingLinkedin] = useState(false);
+  const [verifyError, setVerifyError] = useState("");
+  const [linkedinResult, setLinkedinResult] = useState<LinkedInVerifyResponse | null>(null);
+  const [awaitingReview, setAwaitingReview] = useState(false);
   const [suggestionTab, setSuggestionTab] = useState<SuggestionTab>("Role Fit");
   const [showAllSkillCategories, setShowAllSkillCategories] = useState(false);
 
@@ -154,11 +168,98 @@ export function StudentForm({
     onChangeSkills(skills.filter((s) => s.toLowerCase() !== target.toLowerCase()));
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const isValidLinkedInUrl = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return /^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[A-Za-z0-9\-_%]+(?:[/?#].*)?$/i.test(
+      withProto
+    );
+  };
+
+  const fileToBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || "");
+        const idx = result.indexOf(",");
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error("Could not read file."));
+      reader.readAsDataURL(file);
+    });
+
+  const handleSelectLinkedinPdf = async (file: File | null) => {
+    if (!file) {
+      setLinkedinPdfName("");
+      setLinkedinPdfBase64(null);
+      return;
+    }
+    try {
+      const b64 = await fileToBase64(file);
+      setLinkedinPdfName(file.name);
+      setLinkedinPdfBase64(b64);
+      setVerifyError("");
+    } catch {
+      setVerifyError("Could not read the uploaded LinkedIn PDF file.");
+    }
+  };
+
+  const runLinkedInVerification = async (
+    forceRefresh = false,
+    proceedIfVerified = false
+  ): Promise<void> => {
+    setLinkedinUrlError("");
+    setVerifyError("");
+
+    if (!isValidLinkedInUrl(linkedinUrl)) {
+      setLinkedinUrlError(
+        "Please enter a valid LinkedIn profile URL (e.g. https://www.linkedin.com/in/your-username)."
+      );
+      return;
+    }
+
+    setVerifyingLinkedin(true);
+    try {
+      const res = await verifyLinkedInProfile({
+        linkedin_url: linkedinUrl.trim(),
+        resume_skills: skills,
+        resume_text: resumeText,
+        resume_filename: resumeFileName || null,
+        resume_file_base64: resumeFileBase64,
+        linkedin_pdf_filename: linkedinPdfName || null,
+        linkedin_pdf_base64: linkedinPdfBase64,
+        linkedin_fallback_text: linkedinFallbackText,
+        force_refresh: forceRefresh,
+      });
+      setLinkedinResult(res);
+      if (proceedIfVerified && res.overall_status === "Verified Match") {
+        setAwaitingReview(false);
+        onSubmit();
+      } else {
+        setAwaitingReview(true);
+      }
+    } catch (err) {
+      setVerifyError(
+        err instanceof Error ? err.message : "Could not verify LinkedIn profile."
+      );
+      setAwaitingReview(true);
+    } finally {
+      setVerifyingLinkedin(false);
+    }
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (skills.length === 0 && skillInput.trim()) {
       addSkill(skillInput);
     }
+
+    if (linkedinUrl.trim()) {
+      await runLinkedInVerification(false, true);
+      return;
+    }
+
     onSubmit();
   };
 
@@ -197,16 +298,8 @@ export function StudentForm({
 
     setResumeParsing(true);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = String(reader.result || "");
-          const idx = result.indexOf(",");
-          resolve(idx >= 0 ? result.slice(idx + 1) : result);
-        };
-        reader.onerror = () => reject(new Error("Could not read file."));
-        reader.readAsDataURL(file);
-      });
+      const base64 = await fileToBase64(file);
+      setResumeFileBase64(base64);
 
       const parsed = await extractResumeSkillsFromFile({
         filename: file.name,
@@ -935,6 +1028,31 @@ export function StudentForm({
               </div>
             </div>
 
+        
+            {/* <LinkedInVerificationPanel
+              linkedinUrl={linkedinUrl}
+              linkedinUrlError={linkedinUrlError}
+              onChangeLinkedinUrl={(val) => {
+                setLinkedinUrl(val);
+                setLinkedinUrlError("");
+                setLinkedinResult(null);
+                setAwaitingReview(false);
+              }}
+              linkedinPdfName={linkedinPdfName}
+              onSelectLinkedinPdf={(file) => void handleSelectLinkedinPdf(file)}
+              linkedinFallbackText={linkedinFallbackText}
+              onChangeLinkedinFallbackText={setLinkedinFallbackText}
+              verifying={verifyingLinkedin}
+              verifyError={verifyError}
+              result={linkedinResult}
+              awaitingReview={awaitingReview}
+              onVerifyOnly={(force) => void runLinkedInVerification(Boolean(force), false)}
+              onProceedToAnalysis={() => {
+                setAwaitingReview(false);
+                onSubmit();
+              }}
+            /> */}
+
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs" style={{ color: "var(--muted)" }}>
                 Privacy-safe: only your skill list is analyzed; no names or contact details are collected.
@@ -954,11 +1072,17 @@ export function StudentForm({
                 )}
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || verifyingLinkedin}
                   className="btn-primary flex min-h-[46px] items-center gap-2 px-6 py-2.5 text-sm font-semibold"
                 >
                   <Zap className="h-4 w-4 text-cyan-200" aria-hidden="true" />
-                  <span>{loading ? "Checking Market..." : "Check My Skill Gap"}</span>
+                  <span>
+                    {verifyingLinkedin
+                      ? "Verifying LinkedIn..."
+                      : loading
+                        ? "Checking Market..."
+                        : "Check My Skill Gap"}
+                  </span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>

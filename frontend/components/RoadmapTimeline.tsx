@@ -123,10 +123,46 @@ export function RoadmapTimeline({ roadmap, loading, onGenerate }: RoadmapTimelin
           disabled={loading}
           className="no-print btn-secondary flex min-h-[44px] items-center gap-2 px-4 py-2 text-sm font-medium"
         >
-          <Sparkles className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-          <span>{loading ? "Building Roadmap..." : roadmap ? "Refresh Roadmap" : "Generate 30-Day Plan"}</span>
+          {!user ? (
+            <Lock className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+          ) : (
+            <Sparkles className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+          )}
+          <span>
+            {loading
+              ? "Building Roadmap..."
+              : !user
+                ? "Sign In to Unlock Roadmap"
+                : roadmap
+                  ? "Refresh Roadmap"
+                  : "Generate 30-Day Plan"}
+          </span>
         </button>
       </div>
+
+      {!user && !loading && !roadmap && (
+        <div
+          className="mt-4 flex flex-col items-start justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center"
+          style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
+        >
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold">Login required for Personalized Roadmap &amp; Learning Videos</p>
+              <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
+                Sign in with your Supabase account to unlock your 4-week study roadmap and curated video lessons.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onGenerate}
+            className="btn-primary shrink-0 px-4 py-2 text-xs font-semibold"
+          >
+            Login to Unlock
+          </button>
+        </div>
+      )}
 
       {/* Interactive completion bar */}
       {!loading && roadmap && totalTasks > 0 && (

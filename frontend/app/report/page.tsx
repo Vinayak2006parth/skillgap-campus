@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ProfessionalReport } from "@/components/ProfessionalReport";
 import { loadReportPayload } from "@/lib/reportStore";
 import type { ReportPayload } from "@/lib/reportStore";
@@ -10,17 +11,13 @@ export default function ReportPage() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const data = loadReportPayload();
-    setPayload(data);
-    setLoaded(true);
+    const loadTimer = setTimeout(() => {
+      const data = loadReportPayload();
+      setPayload(data);
+      setLoaded(true);
+    }, 0);
 
-    if (data) {
-      // Auto-trigger print after content renders
-      const timer = setTimeout(() => {
-        window.print();
-      }, 1200);
-      return () => clearTimeout(timer);
-    }
+    return () => clearTimeout(loadTimer);
   }, []);
 
   if (!loaded) {
@@ -39,7 +36,7 @@ export default function ReportPage() {
         <p>
           Please go back to the main page, run an analysis, and click <strong>Export PDF</strong>.
         </p>
-        <a href="/" className="report-back-btn">← Back to SkillGap Campus</a>
+        <Link href="/" className="report-back-btn">← Back to SkillGap Campus</Link>
       </div>
     );
   }
@@ -49,7 +46,7 @@ export default function ReportPage() {
       {/* Screen-only controls bar (hidden during print) */}
       <div className="report-controls no-print">
         <div className="report-controls-left">
-          <a href="/" className="report-back-btn">← Back to Dashboard</a>
+          <Link href="/" className="report-back-btn">← Back to Dashboard</Link>
         </div>
         <div className="report-controls-center">
           <span className="report-controls-title">
@@ -69,6 +66,7 @@ export default function ReportPage() {
       <ProfessionalReport
         analysis={payload.analysis}
         roadmap={payload.roadmap}
+        evidence={payload.evidence}
         candidateName={payload.candidateName}
         generatedAt={payload.generatedAt}
       />

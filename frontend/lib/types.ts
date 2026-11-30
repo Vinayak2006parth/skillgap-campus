@@ -104,6 +104,34 @@ export interface AnalyzeResponse {
   unlock_opportunities?: UnlockedJobOpportunity[];
 }
 
+export interface ReportPosting {
+  posting: {
+    job_id: string;
+    title: string;
+    company: string;
+    location: string;
+    description: string;
+    apply_link?: string | null;
+    source: "linkedin" | "google_jobs";
+    posted_date?: string | null;
+    salary_text?: string | null;
+    employment_type?: string | null;
+    via_platform?: string | null;
+    thumbnail?: string | null;
+    apply_options: ApplyOption[];
+  };
+  required_skills: string[];
+  nice_to_have: string[];
+}
+
+export interface ReportEvidenceResponse {
+  role: string;
+  city: string;
+  collected_at: string;
+  extraction_mode: "gemini" | "deterministic_fallback" | "mixed";
+  postings: ReportPosting[];
+}
+
 export interface SearchResource {
   title: string;
   url: string;
@@ -396,4 +424,51 @@ export interface GuidedApplyTarget {
   match_percent: number;
   matched_skills?: string[];
   missing_skills?: string[];
+}
+
+export type VerificationStatus =
+  | "Verified Match"
+  | "Partial Match"
+  | "Mismatch"
+  | "Not Found"
+  | "Unable to Verify";
+
+export interface VerificationCheckItem {
+  category:
+    | "Skills"
+    | "Employment History"
+    | "Education"
+    | "Certifications"
+    | "Projects & Experience";
+  status: VerificationStatus;
+  matched_items: string[];
+  review_items: string[];
+  evidence: string;
+}
+
+export interface LinkedInProfileSummary {
+  name?: string | null;
+  headline?: string | null;
+  profile_url: string;
+  skills: string[];
+  experience: string[];
+  education: string[];
+  certifications: string[];
+  projects: string[];
+}
+
+export interface LinkedInVerifyResponse {
+  overall_status: VerificationStatus;
+  source:
+    | "scrapingdog_live"
+    | "scrapingdog_cached"
+    | "linkedin_pdf_fallback"
+    | "linkedin_text_fallback"
+    | "unavailable";
+  summary_message: string;
+  disclaimer: string;
+  profile?: LinkedInProfileSummary | null;
+  checks: VerificationCheckItem[];
+  can_proceed: boolean;
+  requires_review: boolean;
 }

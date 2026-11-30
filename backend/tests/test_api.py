@@ -66,6 +66,25 @@ def test_analyze_and_roadmap_all_three_roles_cached() -> None:
                 assert resource["url"].startswith("http")
 
 
+def test_report_data_includes_full_postings_and_extracted_skills() -> None:
+    res = client.post(
+        "/report-data",
+        json={
+            "role": "Web Developer",
+            "city": "Jaipur",
+            "branch": "CSE",
+            "skills": ["HTML", "CSS", "JavaScript", "Python"],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["role"] == "Web Developer"
+    assert body["postings"]
+    assert len({row["posting"]["job_id"] for row in body["postings"]}) == len(body["postings"])
+    assert all("required_skills" in row and "nice_to_have" in row for row in body["postings"])
+    assert all(row["posting"]["source"] in {"linkedin", "google_jobs"} for row in body["postings"])
+
+
 def test_survey_requires_consent_and_marks_real_row() -> None:
     bad = client.post(
         "/survey",

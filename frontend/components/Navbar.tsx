@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Building2, Columns2, Compass, GraduationCap, LogIn, LogOut, Moon, Radar, Sparkles, Sun } from "lucide-react";
+import { Building2, Columns2, Compass, GraduationCap, LogIn, LogOut, Moon, Radar, Sparkles, Sun, User, UserPlus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { AlertCenter } from "./AlertCenter";
 
@@ -31,8 +33,15 @@ export function Navbar({
   currentSkills = [],
   matchScore = 0,
 }: NavbarProps) {
+  const router = useRouter();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const { user, openAuthModal, signOut } = useAuth();
+  const { user, signOut } = useAuth();
+
+  const handleLogout = async () => {
+    await signOut();
+    onNavigate("form");
+    router.replace("/");
+  };
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -193,6 +202,7 @@ export function Navbar({
               className="flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs"
               style={{ borderColor: "var(--border)", background: "var(--surface)" }}
             >
+              <User className="h-3.5 w-3.5 shrink-0 text-cyan-400" aria-hidden="true" />
               <span
                 className="max-w-[96px] truncate font-semibold"
                 title={`${user.full_name} (${user.email})`}
@@ -201,23 +211,32 @@ export function Navbar({
               </span>
               <button
                 type="button"
-                onClick={signOut}
-                aria-label="Sign out"
-                title="Sign out"
-                className="cursor-pointer rounded-lg p-1 opacity-75 hover:opacity-100"
+                onClick={() => void handleLogout()}
+                aria-label="Logout"
+                title="Logout"
+                className="flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-1 opacity-80 transition-opacity hover:opacity-100"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden text-[11px] font-medium sm:inline">Logout</span>
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => openAuthModal("student")}
-              className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold"
-            >
-              <LogIn className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
-              <span>Sign In</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <Link
+                href="/login"
+                className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold"
+              >
+                <LogIn className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                <span>Login</span>
+              </Link>
+              <Link
+                href="/signup"
+                className="btn-primary flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign Up</span>
+              </Link>
+            </div>
           )}
 
           <button

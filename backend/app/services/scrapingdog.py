@@ -188,3 +188,17 @@ class ScrapingdogClient:
         return await self._get_cached_or_fetch(
             "youtube/search", params, scope_tag=search_query.lower(), force_refresh=force_refresh
         )
+
+    async def fetch_linkedin_profile(
+        self,
+        profile_id: str,
+        force_refresh: bool = False,
+    ) -> Tuple[Any, bool]:
+        """Call Scrapingdog LinkedIn Profile Scraper API (/profile)."""
+        params: Dict[str, Any] = {
+            "type": "profile",
+            "id": profile_id,
+        }
+        return await self._get_cached_or_fetch(
+            "profile", params, scope_tag=profile_id.lower(), force_refresh=force_refresh
+        )
