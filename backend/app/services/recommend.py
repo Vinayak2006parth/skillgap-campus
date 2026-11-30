@@ -10,7 +10,12 @@ from app.models import (
 )
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
-from app.services.scoring import compute_match_and_gaps, compute_skill_demand
+from app.services.scoring import (
+    compute_match_and_gaps,
+    compute_post_skill_unlocks,
+    compute_skill_demand,
+    priority_sort_tuple,
+)
 from app.services.skills import normalize_skill_list
 
 ROLE_SKILL_BLUEPRINTS: Dict[str, List[str]] = {
@@ -43,7 +48,7 @@ def find_matching_jobs_for_postings(
     posting_by_id = {p.job_id: p for p in postings}
     ext_by_id = {e.job_id: e for e in extractions if e.job_id in posting_by_id}
 
-    scored: List[Tuple[Tuple[int, float, int], RecommendedJobMatch]] = []
+    scored: List[Tuple[Tuple[int, int, int, int, float, int], RecommendedJobMatch]] = []
     for job_id, ext in ext_by_id.items():
         posting = posting_by_id[job_id]
         job_skills = normalize_skill_list(list(ext.required_skills) + list(ext.nice_to_have))
@@ -65,10 +70,25 @@ def find_matching_jobs_for_postings(
             matched_skills=matched[:8],
             missing_skills=missing[:5],
             job_match_percent=pct,
+            salary_text=posting.salary_text,
+            is_remote=posting.is_remote,
+            employment_type=posting.employment_type,
+            thumbnail=posting.thumbnail,
+            apply_options=posting.apply_options,
+            posted_date=posting.posted_date,
+            posted_hours_ago=posting.posted_hours_ago,
+            is_new_job=posting.is_new_job,
+            deadline_text=posting.deadline_text,
+            deadline_days_left=posting.deadline_days_left,
+            is_closing_soon=posting.is_closing_soon,
+            priority_bucket=posting.priority_bucket,
         )
-        scored.append(((len(matched), pct, has_link), item))
+        p_rank, p_sub1, p_sub2 = priority_sort_tuple(
+            posting.priority_bucket, posting.posted_hours_ago, posting.deadline_days_left
+        )
+        scored.append(((p_rank, p_sub1, p_sub2, -len(matched), -pct, -has_link), item))
 
-    scored.sort(key=lambda pair: (-pair[0][0], -pair[0][1], -pair[0][2], pair[1].title.lower()))
+    scored.sort(key=lambda pair: (*pair[0], pair[1].title.lower()))
     return [item for _, item in scored[:limit]]
 
 
@@ -91,6 +111,7 @@ async def _evaluate_from_postings(
     demand = compute_skill_demand(postings, extractions)
     score, covered, missing = compute_match_and_gaps(demand, norm_student)
     jobs = find_matching_jobs_for_postings(postings, extractions, norm_student, limit=6)
+    _, post_score, unlocks = compute_post_skill_unlocks(postings, extractions, demand, norm_student, limit=6)
     return RoleRecommendationItem(
         role=role,
         match_score=score,
@@ -99,6 +120,8 @@ async def _evaluate_from_postings(
         covered_skills=covered,
         quick_win_skills=[m.skill for m in missing[:4]],
         matching_jobs=jobs,
+        post_skill_match_score=post_score,
+        unlock_opportunities=unlocks,
     )
 
 

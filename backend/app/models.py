@@ -3,6 +3,31 @@ from pydantic import BaseModel, Field
 
 
 ExperienceLevel = Literal["intern", "fresher", "junior", "mid", "senior"]
+PriorityBucket = Literal["new", "closing_soon", "other"]
+
+
+class ApplyOption(BaseModel):
+    """Direct or portal application option extracted from Google Jobs."""
+
+    platform: str
+    link: str
+
+
+class CompensationSummary(BaseModel):
+    """Real INR salary, internship stipend, and work-mode statistics across postings."""
+
+    disclosed_count: int = 0
+    total_postings: int = 0
+    monthly_min_inr: Optional[int] = None
+    monthly_max_inr: Optional[int] = None
+    monthly_median_inr: Optional[int] = None
+    annual_min_lpa: Optional[float] = None
+    annual_max_lpa: Optional[float] = None
+    annual_median_lpa: Optional[float] = None
+    remote_count: int = 0
+    internship_count: int = 0
+    fulltime_count: int = 0
+    sample_ranges: List[str] = Field(default_factory=list)
 
 
 class NormalizedPosting(BaseModel):
@@ -17,6 +42,22 @@ class NormalizedPosting(BaseModel):
     source: Literal["linkedin", "google_jobs"]
     posted_date: Optional[str] = None
     experience_hint: Optional[str] = None
+    salary_text: Optional[str] = None
+    salary_min_monthly_inr: Optional[int] = None
+    salary_max_monthly_inr: Optional[int] = None
+    salary_min_lpa: Optional[float] = None
+    salary_max_lpa: Optional[float] = None
+    is_remote: bool = False
+    employment_type: Optional[str] = None
+    via_platform: Optional[str] = None
+    thumbnail: Optional[str] = None
+    apply_options: List[ApplyOption] = Field(default_factory=list)
+    posted_hours_ago: Optional[int] = None
+    is_new_job: bool = False
+    deadline_text: Optional[str] = None
+    deadline_days_left: Optional[int] = None
+    is_closing_soon: bool = False
+    priority_bucket: PriorityBucket = "other"
 
 
 class ExtractedPostingSkills(BaseModel):
@@ -38,6 +79,17 @@ class PostingEvidence(BaseModel):
     apply_link: Optional[str] = None
     source: str
     weight: float
+    salary_text: Optional[str] = None
+    is_remote: bool = False
+    employment_type: Optional[str] = None
+    apply_options: List[ApplyOption] = Field(default_factory=list)
+    posted_date: Optional[str] = None
+    posted_hours_ago: Optional[int] = None
+    is_new_job: bool = False
+    deadline_text: Optional[str] = None
+    deadline_days_left: Optional[int] = None
+    is_closing_soon: bool = False
+    priority_bucket: PriorityBucket = "other"
 
 
 class SkillDemandItem(BaseModel):
@@ -50,6 +102,9 @@ class SkillDemandItem(BaseModel):
     required_count: int
     nice_to_have_count: int
     total_postings: int
+    salary_postings_count: int = 0
+    median_annual_lpa: Optional[float] = None
+    median_monthly_inr: Optional[int] = None
     evidence: List[PostingEvidence] = Field(default_factory=list)
 
 
@@ -59,6 +114,7 @@ class AnalyzeRequest(BaseModel):
     branch: str = Field(default="CSE", min_length=2, max_length=40)
     skills: List[str] = Field(default_factory=list)
     force_refresh: bool = False
+    remote_only: bool = False
 
 
 class CompanyLead(BaseModel):
@@ -67,6 +123,28 @@ class CompanyLead(BaseModel):
     sample_title: str
     location: str
     apply_link: Optional[str] = None
+
+
+class UnlockedJobOpportunity(BaseModel):
+    """Real job opening unlocked after learning top missing skills."""
+
+    job_id: str
+    title: str
+    company: str
+    location: str
+    apply_link: Optional[str] = None
+    source: str
+    current_match_percent: float
+    after_learning_match_percent: float
+    skills_needed_to_unlock: List[str] = Field(default_factory=list)
+    salary_text: Optional[str] = None
+    is_remote: bool = False
+    posted_date: Optional[str] = None
+    is_new_job: bool = False
+    deadline_text: Optional[str] = None
+    is_closing_soon: bool = False
+    priority_bucket: PriorityBucket = "other"
+    apply_options: List[ApplyOption] = Field(default_factory=list)
 
 
 class AnalyzeResponse(BaseModel):
@@ -82,6 +160,12 @@ class AnalyzeResponse(BaseModel):
     missing_skills: List[SkillDemandItem]
     top_skills: List[SkillDemandItem]
     hiring_companies: List[CompanyLead]
+    compensation: Optional[CompensationSummary] = None
+    google_jobs_count: int = 0
+    linkedin_jobs_count: int = 0
+    unlocked_target_skills: List[str] = Field(default_factory=list)
+    post_skill_match_score: Optional[float] = None
+    unlock_opportunities: List[UnlockedJobOpportunity] = Field(default_factory=list)
 
 
 class SearchResource(BaseModel):
@@ -119,6 +203,7 @@ class SurveyRequest(BaseModel):
     target_role: str = Field(..., min_length=2, max_length=80)
     skills: List[str] = Field(default_factory=list)
     consent: bool = False
+    college_code: Optional[str] = None
 
 
 class SurveyResponse(BaseModel):
@@ -171,6 +256,8 @@ class CampusReportResponse(BaseModel):
     workshops: List[WorkshopRecommendation]
     branch_breakdown: List[BranchSummary]
     hiring_companies: List[CompanyLead]
+    college_code: Optional[str] = None
+    affiliated_applications: int = 0
 
 
 class ResumeParseRequest(BaseModel):
@@ -194,6 +281,18 @@ class RecommendedJobMatch(BaseModel):
     matched_skills: List[str]
     missing_skills: List[str]
     job_match_percent: float
+    salary_text: Optional[str] = None
+    is_remote: bool = False
+    employment_type: Optional[str] = None
+    thumbnail: Optional[str] = None
+    apply_options: List[ApplyOption] = Field(default_factory=list)
+    posted_date: Optional[str] = None
+    posted_hours_ago: Optional[int] = None
+    is_new_job: bool = False
+    deadline_text: Optional[str] = None
+    deadline_days_left: Optional[int] = None
+    is_closing_soon: bool = False
+    priority_bucket: PriorityBucket = "other"
 
 
 class RoleRecommendationItem(BaseModel):
@@ -204,6 +303,8 @@ class RoleRecommendationItem(BaseModel):
     covered_skills: List[str]
     quick_win_skills: List[str]
     matching_jobs: List[RecommendedJobMatch] = Field(default_factory=list)
+    post_skill_match_score: Optional[float] = None
+    unlock_opportunities: List[UnlockedJobOpportunity] = Field(default_factory=list)
 
 
 class RecommendRolesRequest(BaseModel):
@@ -233,6 +334,22 @@ class InternshipPostingMatch(BaseModel):
     match_percent: float
     has_fee_warning: bool = False
     is_verified_title: bool = True
+    salary_text: Optional[str] = None
+    salary_min_monthly_inr: Optional[int] = None
+    salary_max_monthly_inr: Optional[int] = None
+    salary_min_lpa: Optional[float] = None
+    salary_max_lpa: Optional[float] = None
+    is_remote: bool = False
+    employment_type: Optional[str] = None
+    thumbnail: Optional[str] = None
+    apply_options: List[ApplyOption] = Field(default_factory=list)
+    posted_date: Optional[str] = None
+    posted_hours_ago: Optional[int] = None
+    is_new_job: bool = False
+    deadline_text: Optional[str] = None
+    deadline_days_left: Optional[int] = None
+    is_closing_soon: bool = False
+    priority_bucket: PriorityBucket = "other"
 
 
 class InternshipTrackSummary(BaseModel):
@@ -249,6 +366,7 @@ class InternshipsRequest(BaseModel):
     branch: str = Field(default="CSE")
     skills: List[str] = Field(default_factory=list)
     fetch_live: bool = True
+    remote_only: bool = False
 
 
 class InternshipsResponse(BaseModel):
@@ -267,3 +385,151 @@ class InternshipsResponse(BaseModel):
     starter_checklist: List[str]
     track_summaries: List[InternshipTrackSummary]
     postings: List[InternshipPostingMatch]
+    remote_only: bool = False
+    remote_count: int = 0
+    stipend_count: int = 0
+    compensation: Optional[CompensationSummary] = None
+
+
+# --- Phase 2: Progressive Auth, YouTube Videos, Guided Apply & Smart Alerts ---
+
+
+class AuthConfigResponse(BaseModel):
+    supabase_configured: bool
+    supabase_url: Optional[str] = None
+    supabase_anon_key: Optional[str] = None
+
+
+class AuthSessionRequest(BaseModel):
+    access_token: Optional[str] = None
+    user_id: Optional[str] = None
+    email: str = Field(..., min_length=3, max_length=160)
+    full_name: str = ""
+    role: Literal["student", "tpo"] = "student"
+    college_code: Optional[str] = None
+    college_name: Optional[str] = None
+    target_role: str = "Web Developer"
+    city: str = "Jaipur"
+    branch: str = "CSE"
+    skills: List[str] = Field(default_factory=list)
+    desktop_alerts: Optional[bool] = None
+
+
+class UserProfileResponse(BaseModel):
+    user_id: str
+    email: str
+    full_name: str
+    role: Literal["student", "tpo"]
+    college_code: Optional[str] = None
+    college_name: Optional[str] = None
+    target_role: str
+    city: str
+    branch: str
+    skills: List[str] = Field(default_factory=list)
+    desktop_alerts: bool = False
+    days_inactive: int = 0
+    is_inactive: bool = False
+    auth_mode: Literal["supabase", "local"] = "local"
+    created_at: str
+
+
+class TpoRegisterRequest(BaseModel):
+    college_code: str = Field(..., min_length=3, max_length=32)
+    college_name: str = Field(default="", max_length=120)
+    tpo_email: str = Field(..., min_length=3, max_length=160)
+
+
+class TpoRegisterResponse(BaseModel):
+    college_code: str
+    college_name: str
+    tpo_email: str
+    affiliated_students: int = 0
+
+
+class VideoLesson(BaseModel):
+    title: str
+    url: str
+    channel: str
+    duration: Optional[str] = None
+    views: Optional[str] = None
+    thumbnail: Optional[str] = None
+
+
+class SkillVideosGroup(BaseModel):
+    skill: str
+    is_cached: bool = False
+    videos: List[VideoLesson] = Field(default_factory=list)
+
+
+class VideosRequest(BaseModel):
+    skills: List[str] = Field(default_factory=list)
+    force_refresh: bool = False
+
+
+class VideosResponse(BaseModel):
+    groups: List[SkillVideosGroup] = Field(default_factory=list)
+
+
+class ApplyRequest(BaseModel):
+    user_id: str = Field(..., min_length=2)
+    student_name: str = ""
+    branch: str = "CSE"
+    college_code: Optional[str] = None
+    job_id: str
+    title: str
+    company: str
+    location: str = ""
+    apply_link: Optional[str] = None
+    salary_text: Optional[str] = None
+    match_percent: float = 0.0
+    matched_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+
+
+class ApplicationRecord(BaseModel):
+    id: str
+    user_id: str
+    job_id: str
+    title: str
+    company: str
+    location: str
+    apply_link: Optional[str] = None
+    salary_text: Optional[str] = None
+    match_percent: float
+    pitch_text: str
+    status: str
+    college_code: Optional[str] = None
+    created_at: str
+
+
+class SmartAlertItem(BaseModel):
+    id: str
+    branch: Literal["eligible", "skill_reminder", "inactivity"]
+    title: str
+    message: str
+    cta_label: str
+    job_id: Optional[str] = None
+    job_title: Optional[str] = None
+    company: Optional[str] = None
+    location: Optional[str] = None
+    apply_link: Optional[str] = None
+    salary_text: Optional[str] = None
+    match_percent: Optional[float] = None
+    matched_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+    recommended_skills: List[str] = Field(default_factory=list)
+
+
+class SmartAlertsRequest(BaseModel):
+    user_id: Optional[str] = None
+    role: str = "Web Developer"
+    city: str = "Jaipur"
+    skills: List[str] = Field(default_factory=list)
+    match_score: float = 0.0
+    days_inactive: int = 0
+    simulate_inactive: bool = False
+
+
+class SmartAlertsResponse(BaseModel):
+    eligible_count: int = 0
+    alerts: List[SmartAlertItem] = Field(default_factory=list)

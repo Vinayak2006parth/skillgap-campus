@@ -15,8 +15,9 @@
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
-  --glass-bg: rgba(18, 24, 41, 0.65);
-  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-bg: rgba(18, 24, 41, 0.78);
+  --glass-elevated-bg: rgba(14, 19, 34, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.09);
   --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   --glow-shadow: 0 0 0 1px rgba(99, 102, 241, 0.5), 0 0 24px rgba(99, 102, 241, 0.35);
   --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0891b2 100%);
@@ -35,7 +36,8 @@
   --primary: #4f46e5;
   --primary-hover: #4338ca;
   --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
-  --glass-bg: rgba(255, 255, 255, 0.8);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-elevated-bg: rgba(255, 255, 255, 0.95);
   --glass-border: rgba(15, 23, 42, 0.08);
   --card-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
   --glow-shadow: 0 0 0 1px rgba(99, 102, 241, 0.45), 0 0 22px rgba(99, 102, 241, 0.2);
@@ -267,7 +269,7 @@ dialog::backdrop {
 
 /* 4. Glass card variants --------------------------------------- */
 .glass-card-elevated {
-  background: var(--glass-bg);
+  background: var(--glass-elevated-bg, var(--glass-bg));
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--glass-border);

@@ -118,9 +118,13 @@ class ScrapingdogClient:
         country: str = "in",
         domain: str = "google.co.in",
         next_page_token: Optional[str] = None,
+        ltype: Optional[str] = None,
+        lrad: Optional[str] = None,
+        chips: Optional[str] = None,
+        language: Optional[str] = None,
         force_refresh: bool = False,
     ) -> Tuple[Any, bool]:
-        """Call Scrapingdog Google Jobs API (/google_jobs)."""
+        """Call Scrapingdog Google Jobs API (/google_jobs) with optional work-mode & radius filters."""
         params: Dict[str, Any] = {
             "query": query,
             "country": country,
@@ -128,6 +132,14 @@ class ScrapingdogClient:
         }
         if next_page_token:
             params["next_page_token"] = next_page_token
+        if ltype:
+            params["ltype"] = ltype
+        if lrad:
+            params["lrad"] = str(lrad)
+        if chips:
+            params["chips"] = chips
+        if language:
+            params["language"] = language
         return await self._get_cached_or_fetch("google_jobs", params, scope_tag=query.lower(), force_refresh=force_refresh)
 
     async def search_google(
@@ -159,3 +171,20 @@ class ScrapingdogClient:
             "dynamic": str(dynamic).lower(),
         }
         return await self._get_cached_or_fetch("scrape", params, scope_tag=target_url, force_refresh=force_refresh)
+
+    async def search_youtube(
+        self,
+        search_query: str,
+        country: str = "in",
+        language: str = "en",
+        force_refresh: bool = False,
+    ) -> Tuple[Any, bool]:
+        """Call Scrapingdog YouTube Search API (/youtube/search) for curated learning videos."""
+        params: Dict[str, Any] = {
+            "search_query": search_query,
+            "country": country,
+            "language": language,
+        }
+        return await self._get_cached_or_fetch(
+            "youtube/search", params, scope_tag=search_query.lower(), force_refresh=force_refresh
+        )

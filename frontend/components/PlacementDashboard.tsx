@@ -16,15 +16,22 @@ import {
 import {
   Award,
   BookOpen,
+  Building2,
   CalendarCheck,
   Check,
   CheckCircle2,
+  Copy,
   Database,
+  FileSpreadsheet,
+  Lock,
+  Printer,
   RefreshCw,
   Trophy,
   X,
 } from "lucide-react";
 import { fetchCampusReport, submitConsentedSurvey } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { downloadCampusTpoCsv } from "@/lib/reportExport";
 import { getSuggestedSkillsForRole } from "@/lib/skillCatalog";
 import type { CampusReportResponse } from "@/lib/types";
 import { SkillInputAutocomplete } from "./SkillInputAutocomplete";
@@ -87,6 +94,10 @@ export function PlacementDashboard({
   const [surveyMsg, setSurveyMsg] = useState("");
   const [surveyErr, setSurveyErr] = useState("");
 
+  const { user, openAuthModal } = useAuth();
+  const isTpo = user?.role === "tpo" && Boolean(user?.college_code);
+  const [copiedCode, setCopiedCode] = useState(false);
+
   const [reloadTick, setReloadTick] = useState(0);
 
   const loadReport = () => setReloadTick((t) => t + 1);
@@ -98,6 +109,7 @@ export function PlacementDashboard({
       role,
       city: defaultCity,
       include_sample: includeSample,
+      college_code: isTpo ? user?.college_code : null,
     })
       .then((data) => {
         if (!cancelled) {
@@ -115,7 +127,7 @@ export function PlacementDashboard({
     return () => {
       cancelled = true;
     };
-  }, [branch, role, defaultCity, includeSample, reloadTick]);
+  }, [branch, role, defaultCity, includeSample, reloadTick, isTpo, user?.college_code]);
 
   const addSurveySkill = (raw: string) => {
     const clean = raw.trim();
@@ -145,6 +157,7 @@ export function PlacementDashboard({
         target_role: surveyRole,
         skills: surveySkills,
         consent: true,
+        college_code: user?.college_code ?? null,
       });
       setSurveyMsg(`Saved anonymously (${res.student_id}). Your profile is now live in the campus report!`);
       setConsent(false);
@@ -174,6 +187,22 @@ export function PlacementDashboard({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 sm:px-6">
+      {/* Print-Only TPO Report Header */}
+      {report && (
+        <div className="hidden border-b pb-4 print:block" style={{ borderColor: "#cbd5e1" }}>
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+            SkillGap Campus · Placement Cell Intelligence Brief
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+            Campus Readiness Report — {report.role} ({report.city})
+          </h1>
+          <p className="mt-1 text-xs text-slate-600">
+            Scope: {report.branch} · {report.total_students} student profiles ({report.real_count} real,{" "}
+            {report.sample_count} sample) · Generated {new Date().toLocaleDateString()}
+          </p>
+        </div>
+      )}
+
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -199,7 +228,7 @@ export function PlacementDashboard({
           </select>
 
           <label
-            className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-medium"
+            className="no-print flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-medium"
             style={{ borderColor: "var(--border)", background: "var(--surface)" }}
           >
             <input
@@ -210,7 +239,94 @@ export function PlacementDashboard({
             />
             <span>Include sample data</span>
           </label>
+
+          {report && (
+            <div className="no-print flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => downloadCampusTpoCsv(report)}
+                className="btn-secondary flex min-h-[42px] items-center gap-1.5 px-3 text-xs font-semibold"
+                title="Download Campus TPO CSV report"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                <span>TPO CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-secondary flex min-h-[42px] items-center gap-1.5 px-3 text-xs font-semibold"
+                title="Print or Export Placement Cell PDF"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>TPO PDF</span>
+              </button>
+            </div>
+          )}
         </div>
+      </div>
+
+      {/* TPO Separate Portal Banner */}
+      <div
+        className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
+        style={{
+          background: isTpo ? "rgba(99, 102, 241, 0.12)" : "var(--surface)",
+          borderColor: isTpo ? "var(--primary)" : "var(--border)",
+        }}
+      >
+        <div className="flex items-center gap-2.5">
+          <Building2 className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+          {isTpo ? (
+            <div>
+              <p className="text-xs font-bold">
+                TPO Workspace Active: {user?.college_name || user?.college_code}
+                {typeof report?.affiliated_applications === "number" && (
+                  <span className="ml-2 font-normal" style={{ color: "var(--muted)" }}>
+                    · {report.affiliated_applications} affiliated application(s) logged
+                  </span>
+                )}
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+                Showing affiliated campus cohort only — normal non-affiliated users remain 100% private.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-xs font-bold">Public Campus Demo Preview</p>
+              <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+                Sign in as a Placement Officer (TPO) to view private real student data for your university.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {isTpo ? (
+          <button
+            type="button"
+            onClick={async () => {
+              if (!user?.college_code) return;
+              try {
+                await navigator.clipboard.writeText(user.college_code);
+                setCopiedCode(true);
+                setTimeout(() => setCopiedCode(false), 2000);
+              } catch {
+                // ignore
+              }
+            }}
+            className="btn-secondary flex min-h-[34px] items-center gap-1.5 px-3 py-1 text-xs font-semibold"
+          >
+            {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>Code: {user?.college_code}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openAuthModal("tpo", "Access private Placement Cell analytics with your College Code")}
+            className="btn-primary flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
+          >
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Placement Cell (TPO) Sign In</span>
+          </button>
+        )}
       </div>
 
       {/* Data Provenance Banner */}

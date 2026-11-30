@@ -16,7 +16,11 @@ class Settings(BaseSettings):
 
     supabase_url: Optional[str] = None
     supabase_key: Optional[str] = None
+    supabase_anon_key: Optional[str] = None
+    supabase_jwt_secret: Optional[str] = None
     database_url: Optional[str] = None
+    openai_api_key: str = ""
+    resend_api_key: str = ""
 
     backend_port: int = 8000
     next_public_api_url: str = "http://localhost:8000"

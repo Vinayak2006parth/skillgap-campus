@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Briefcase, ExternalLink, MapPin, ShieldAlert, X } from "lucide-react";
+import { Briefcase, Clock, ExternalLink, Globe, IndianRupee, MapPin, ShieldAlert, Sparkles, X } from "lucide-react";
 import type { SkillDemandItem } from "@/lib/types";
 
 interface EvidenceDrawerProps {
@@ -225,19 +225,109 @@ export function EvidenceDrawer({ skillItem, skillRank, onClose }: EvidenceDrawer
                     >
                       {sourceMeta.label}
                     </span>
+                    {post.salary_text && (
+                      <span
+                        className="tabular-nums inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          background: "rgba(52, 211, 153, 0.14)",
+                          color: "var(--success)",
+                          borderColor: "rgba(52, 211, 153, 0.3)",
+                        }}
+                      >
+                        <IndianRupee className="h-2.5 w-2.5" aria-hidden="true" />
+                        {post.salary_text}
+                      </span>
+                    )}
+                    {post.is_remote && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          background: "rgba(34, 211, 238, 0.14)",
+                          color: "var(--accent)",
+                          borderColor: "rgba(34, 211, 238, 0.3)",
+                        }}
+                      >
+                        <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                        Work from home
+                      </span>
+                    )}
+                    {post.employment_type && (
+                      <span
+                        className="rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                        style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+                      >
+                        {post.employment_type}
+                      </span>
+                    )}
+                    {post.is_new_job ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold"
+                        style={{
+                          background: "rgba(34, 211, 238, 0.16)",
+                          color: "var(--accent)",
+                          borderColor: "rgba(34, 211, 238, 0.35)",
+                        }}
+                      >
+                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                        New{post.posted_date ? ` · ${post.posted_date}` : ""}
+                      </span>
+                    ) : post.posted_date ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px]"
+                        style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+                      >
+                        <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                        {post.posted_date}
+                      </span>
+                    ) : null}
+                    {post.deadline_text && (
+                      <span
+                        className="tabular-nums inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          background: post.is_closing_soon ? "rgba(248, 113, 113, 0.16)" : "rgba(251, 191, 36, 0.16)",
+                          color: post.is_closing_soon ? "var(--danger)" : "var(--warning)",
+                          borderColor: post.is_closing_soon ? "rgba(248, 113, 113, 0.35)" : "rgba(251, 191, 36, 0.35)",
+                        }}
+                      >
+                        <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                        {post.deadline_text}
+                      </span>
+                    )}
                   </div>
 
-                  {post.apply_link && (
-                    <a
-                      href={post.apply_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium hover:underline"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      <span>View Live Posting</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
+                  {post.apply_options && post.apply_options.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {post.apply_options.slice(0, 3).map((opt, i) => (
+                        <a
+                          key={`${post.job_id}-opt-${i}`}
+                          href={opt.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors hover:border-cyan-400"
+                          style={{
+                            borderColor: i === 0 ? "var(--accent)" : "var(--border)",
+                            color: i === 0 ? "var(--accent)" : "var(--text)",
+                            background: "var(--surface)",
+                          }}
+                        >
+                          <span>{i === 0 ? `Apply · ${opt.platform}` : opt.platform}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    post.apply_link && (
+                      <a
+                        href={post.apply_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium hover:underline"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        <span>View Live Posting</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    )
                   )}
                 </article>
               );

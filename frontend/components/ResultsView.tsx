@@ -8,13 +8,23 @@ import {
   Building,
   Check,
   CheckCircle2,
+  Clock,
   Columns2,
   Database,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  IndianRupee,
   Printer,
   RefreshCw,
+  Rocket,
   Share2,
+  Sparkles,
 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { downloadStudentCsvReport, downloadStudentMarkdownReport } from "@/lib/reportExport";
 import type { AnalyzeResponse, RoadmapResponse, SkillDemandItem } from "@/lib/types";
 import { DemandChart } from "./DemandChart";
 import { EvidenceDrawer } from "./EvidenceDrawer";
@@ -96,6 +106,7 @@ export function ResultsView({
   onBackToForm,
   onOpenCompare,
 }: ResultsViewProps) {
+  const { openGuidedApply } = useAuth();
   const [selectedSkill, setSelectedSkill] = useState<SkillDemandItem | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -148,6 +159,33 @@ export function ResultsView({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 sm:px-6">
+      {/* Print-Only Structured Executive Brief Header */}
+      <div className="hidden border-b pb-4 print:block" style={{ borderColor: "#cbd5e1" }}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+              SkillGap Campus · Career Readiness Report
+            </p>
+            <h1 className="mt-1 text-2xl font-bold text-slate-900">
+              {result.role} · {result.city} ({result.branch})
+            </h1>
+            <p className="mt-1 text-xs text-slate-600">
+              Generated {new Date().toLocaleDateString()} · {result.total_postings} live postings analyzed (
+              {result.google_jobs_count ?? 0} Google Jobs + {result.linkedin_jobs_count ?? 0} LinkedIn)
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-300 px-4 py-2 text-right">
+            <p className="text-[11px] uppercase text-slate-500">Readiness Score</p>
+            <p className="tabular-nums text-2xl font-bold text-indigo-700">{result.match_score}%</p>
+            {result.post_skill_match_score && (
+              <p className="tabular-nums text-[11px] text-emerald-700">
+                After Top 3 Gaps: {result.post_skill_match_score}%
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Top Status & Action Toolbar */}
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -194,6 +232,11 @@ export function ResultsView({
             style={{ borderColor: "var(--border)", color: "var(--muted)" }}
           >
             Based on <span className="tabular-nums font-semibold">{result.total_postings}</span> real jobs
+            {(result.google_jobs_count || result.linkedin_jobs_count) ? (
+              <span className="ml-1 opacity-85">
+                ({result.google_jobs_count ?? 0} Google Jobs + {result.linkedin_jobs_count ?? 0} LinkedIn)
+              </span>
+            ) : null}
           </span>
         </div>
 
@@ -227,11 +270,29 @@ export function ResultsView({
           </button>
           <button
             type="button"
+            onClick={() => downloadStudentCsvReport(result)}
+            className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
+            title="Download Excel-ready CSV spreadsheet"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <span>CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadStudentMarkdownReport(result, roadmap)}
+            className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
+            title="Download Markdown summary & 30-day plan"
+          >
+            <Download className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+            <span>Markdown</span>
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export PDF</span>
+            <span>PDF Report</span>
           </button>
           <button
             type="button"
@@ -270,6 +331,67 @@ export function ResultsView({
           </motion.div>
         ))}
       </div>
+
+      {/* Live Compensation & Work-Mode Pulse from Scrapingdog Google Jobs */}
+      {result.compensation &&
+        (result.compensation.disclosed_count > 0 || result.compensation.remote_count > 0) && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1, duration: 0.28 }}
+            className="glass-card flex flex-wrap items-center justify-between gap-4 px-5 py-3.5"
+          >
+            <div className="flex flex-wrap items-center gap-4">
+              {result.compensation.disclosed_count > 0 && (
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-xl"
+                    style={{ background: "rgba(52, 211, 153, 0.15)", color: "var(--success)" }}
+                  >
+                    <IndianRupee className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+                      Market Pay ({result.compensation.disclosed_count} disclosed)
+                    </p>
+                    <p className="tabular-nums text-sm font-bold" style={{ color: "var(--text)" }}>
+                      {result.compensation.annual_median_lpa !== null &&
+                      result.compensation.annual_median_lpa !== undefined
+                        ? `Median ₹${result.compensation.annual_median_lpa}L/yr (Range ₹${result.compensation.annual_min_lpa}L–₹${result.compensation.annual_max_lpa}L)`
+                        : result.compensation.monthly_median_inr
+                          ? `Median ₹${Math.round(result.compensation.monthly_median_inr / 1000)}K/mo`
+                          : result.compensation.sample_ranges[0]}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {result.compensation.remote_count > 0 && (
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                  style={{ background: "rgba(34, 211, 238, 0.14)", color: "var(--accent)" }}
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="tabular-nums">{result.compensation.remote_count}</span> Work-from-Home / Remote
+                </span>
+              )}
+            </div>
+
+            {result.compensation.sample_ranges.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {result.compensation.sample_ranges.slice(0, 3).map((rng) => (
+                  <span
+                    key={rng}
+                    className="tabular-nums rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                    style={{ borderColor: "var(--border)", color: "var(--muted)", background: "var(--elevated)" }}
+                  >
+                    {rng}
+                  </span>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
 
       {/* Row 1: Match Score Summary + Demand Chart */}
       <motion.div
@@ -410,7 +532,18 @@ export function ResultsView({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        {(item.median_annual_lpa || item.median_monthly_inr) && (
+                          <span
+                            className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                            style={{ background: "rgba(52, 211, 153, 0.14)", color: "var(--success)" }}
+                            title="Median pay across postings mentioning this skill"
+                          >
+                            {item.median_annual_lpa
+                              ? `~₹${item.median_annual_lpa}L/yr`
+                              : `~₹${Math.round((item.median_monthly_inr || 0) / 1000)}K/mo`}
+                          </span>
+                        )}
                         <span
                           className="tabular-nums rounded-full px-2.5 py-0.5 text-xs font-semibold"
                           style={
@@ -497,15 +630,25 @@ export function ResultsView({
                     </div>
                   </div>
                   {lead.apply_link && (
-                    <a
-                      href={lead.apply_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openGuidedApply({
+                          job_id: `lead_${lead.company.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+                          title: lead.sample_title,
+                          company: lead.company,
+                          location: lead.location || result.city,
+                          apply_link: lead.apply_link,
+                          match_percent: result.match_score,
+                          matched_skills: result.covered_skills,
+                          missing_skills: result.missing_skills.slice(0, 3).map((m) => m.skill),
+                        })
+                      }
                       className="no-print btn-secondary flex min-h-[36px] shrink-0 items-center gap-1 px-2.5 py-1 text-xs"
                     >
                       <span>Apply</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
+                    </button>
                   )}
                 </motion.div>
               );
@@ -513,6 +656,140 @@ export function ResultsView({
           </div>
         </section>
       </motion.div>
+
+      {/* Feature 6: Jobs Unlocked After Learning Top Missing Skills */}
+      {result.unlock_opportunities && result.unlock_opportunities.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2, duration: 0.3 }}
+          className="glass-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Rocket className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                <h3 className="text-xl font-bold">Jobs You Unlock After Learning Top Missing Skills</h3>
+              </div>
+              <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+                Real {result.city} &amp; India openings that become strong matches once you learn{" "}
+                <strong style={{ color: "var(--text)" }}>
+                  {(result.unlocked_target_skills || []).join(", ")}
+                </strong>
+                .
+              </p>
+            </div>
+            {result.post_skill_match_score && (
+              <div
+                className="flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-semibold"
+                style={{
+                  borderColor: "rgba(52, 211, 153, 0.35)",
+                  background: "rgba(52, 211, 153, 0.1)",
+                  color: "var(--success)",
+                }}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="tabular-nums">
+                  Readiness Uplift: {result.match_score}% → {result.post_skill_match_score}%
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {result.unlock_opportunities.slice(0, 6).map((opp) => (
+              <article
+                key={`unlock-${opp.job_id}`}
+                className="flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors hover:border-emerald-400/60"
+                style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
+              >
+                <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h4 className="text-sm font-bold leading-snug">{opp.title}</h4>
+                    <span
+                      className="tabular-nums shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                      style={{ background: "rgba(52, 211, 153, 0.16)", color: "var(--success)" }}
+                    >
+                      {opp.current_match_percent}% → {opp.after_learning_match_percent}%
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+                    {opp.company} · {opp.location || result.city}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {opp.is_new_job && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                        style={{ background: "rgba(34, 211, 238, 0.16)", color: "var(--accent)" }}
+                      >
+                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                        New{opp.posted_date ? ` · ${opp.posted_date}` : ""}
+                      </span>
+                    )}
+                    {opp.deadline_text && (
+                      <span
+                        className="tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          background: opp.is_closing_soon ? "rgba(248, 113, 113, 0.16)" : "rgba(251, 191, 36, 0.16)",
+                          color: opp.is_closing_soon ? "var(--danger)" : "var(--warning)",
+                        }}
+                      >
+                        <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                        {opp.deadline_text}
+                      </span>
+                    )}
+                    {opp.salary_text && (
+                      <span
+                        className="tabular-nums rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{ background: "rgba(52, 211, 153, 0.14)", color: "var(--success)" }}
+                      >
+                        {opp.salary_text}
+                      </span>
+                    )}
+                    {opp.skills_needed_to_unlock.map((sk) => (
+                      <span
+                        key={`${opp.job_id}-need-${sk}`}
+                        className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                        style={{ background: "rgba(251, 191, 36, 0.14)", color: "var(--warning)" }}
+                      >
+                        Learn: {sk}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: "var(--border)" }}>
+                  <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                    {opp.source === "linkedin" ? "LinkedIn" : "Google Jobs"}
+                  </span>
+                  {opp.apply_link && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openGuidedApply({
+                          job_id: opp.job_id,
+                          title: opp.title,
+                          company: opp.company,
+                          location: opp.location || result.city,
+                          apply_link: opp.apply_link,
+                          salary_text: opp.salary_text,
+                          match_percent: opp.current_match_percent,
+                          matched_skills: result.covered_skills,
+                          missing_skills: opp.skills_needed_to_unlock,
+                        })
+                      }
+                      className="no-print btn-secondary inline-flex min-h-[30px] items-center gap-1 px-2.5 py-1 text-[11px] font-semibold"
+                    >
+                      <span>Apply</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </motion.section>
+      )}
 
       <div
         aria-hidden="true"

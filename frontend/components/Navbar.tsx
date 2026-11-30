@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Building2, Columns2, Compass, GraduationCap, Moon, Radar, Sparkles, Sun } from "lucide-react";
+import { Building2, Columns2, Compass, GraduationCap, LogIn, LogOut, Moon, Radar, Sparkles, Sun } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { AlertCenter } from "./AlertCenter";
 
 export type AppView = "form" | "finder" | "internships" | "results" | "compare" | "campus";
 
@@ -11,6 +13,10 @@ interface NavbarProps {
   onNavigate: (view: AppView) => void;
   hasResults: boolean;
   hasUnseenResults?: boolean;
+  currentRole?: string;
+  currentCity?: string;
+  currentSkills?: string[];
+  matchScore?: number;
 }
 
 const FALLBACK_GRADIENT = "linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #06b6d4 100%)";
@@ -20,8 +26,13 @@ export function Navbar({
   onNavigate,
   hasResults,
   hasUnseenResults = false,
+  currentRole = "Web Developer",
+  currentCity = "Jaipur",
+  currentSkills = [],
+  matchScore = 0,
 }: NavbarProps) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const { user, openAuthModal, signOut } = useAuth();
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -166,8 +177,49 @@ export function Navbar({
           })}
         </nav>
 
-        <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3">
+        <div className="order-2 flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
           <div className="hidden h-6 w-px lg:block" style={{ background: "var(--border)" }} />
+          <AlertCenter
+            role={currentRole}
+            city={currentCity}
+            skills={currentSkills}
+            matchScore={matchScore}
+            onJumpToRoadmap={() => onNavigate(hasResults ? "results" : "form")}
+            onJumpToForm={() => onNavigate("form")}
+          />
+
+          {user ? (
+            <div
+              className="flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs"
+              style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+            >
+              <span
+                className="max-w-[96px] truncate font-semibold"
+                title={`${user.full_name} (${user.email})`}
+              >
+                {user.role === "tpo" ? `TPO · ${user.college_code || "Campus"}` : user.full_name}
+              </span>
+              <button
+                type="button"
+                onClick={signOut}
+                aria-label="Sign out"
+                title="Sign out"
+                className="cursor-pointer rounded-lg p-1 opacity-75 hover:opacity-100"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAuthModal("student")}
+              className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold"
+            >
+              <LogIn className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+              <span>Sign In</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleTheme}

@@ -404,7 +404,7 @@ export function StudentForm({
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-3">
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="branch-select"
                   className="block text-xs font-medium uppercase tracking-wider"
@@ -431,7 +431,7 @@ export function StudentForm({
                 </select>
               </div>
 
-              <div className="relative">
+              <div className="relative min-w-0">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="role-select"
@@ -596,7 +596,7 @@ export function StudentForm({
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="city-select"

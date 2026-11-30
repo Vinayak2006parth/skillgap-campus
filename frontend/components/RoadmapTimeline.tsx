@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, CheckCircle2, ExternalLink, Rocket, Sparkles, Trophy } from "lucide-react";
-import type { RoadmapResponse } from "@/lib/types";
+import { Calendar, CheckCircle2, ExternalLink, Lock, PlayCircle, Rocket, Sparkles, Trophy, Video } from "lucide-react";
+import { fetchVideosForSkills } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { RoadmapResponse, SkillVideosGroup } from "@/lib/types";
 
 interface RoadmapTimelineProps {
   roadmap: RoadmapResponse | null;
@@ -20,8 +22,33 @@ function extractDomain(rawUrl: string): string {
 }
 
 export function RoadmapTimeline({ roadmap, loading, onGenerate }: RoadmapTimelineProps) {
+  const { user, requireAuth } = useAuth();
   const storageKey = roadmap ? `sgc-roadmap-done:${roadmap.role}:${roadmap.city}` : "";
   const [checkedTasks, setCheckedTasks] = useState<Record<string, boolean>>({});
+  const [videoGroups, setVideoGroups] = useState<SkillVideosGroup[]>([]);
+  const [videosLoading, setVideosLoading] = useState(false);
+
+  const loadCuratedVideos = useCallback(async () => {
+    if (!roadmap || roadmap.weeks.length === 0) return;
+    setVideosLoading(true);
+    try {
+      const skills = roadmap.weeks.map((w) => w.focus_skill);
+      const res = await fetchVideosForSkills({ skills });
+      setVideoGroups(res.groups || []);
+    } catch {
+      setVideoGroups([]);
+    } finally {
+      setVideosLoading(false);
+    }
+  }, [roadmap]);
+
+  useEffect(() => {
+    if (!user || !roadmap || roadmap.weeks.length === 0) return;
+    const rafId = requestAnimationFrame(() => {
+      void loadCuratedVideos();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [user, roadmap, loadCuratedVideos]);
 
   useEffect(() => {
     if (!storageKey) return;
@@ -273,6 +300,92 @@ export function RoadmapTimeline({ roadmap, loading, onGenerate }: RoadmapTimelin
                     </div>
                   </div>
                 )}
+
+                {/* Curated Free YouTube Videos (Unlocked after Sign In) */}
+                <div className="mt-4 border-t pt-3.5" style={{ borderColor: "var(--border)" }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p
+                      className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      <Video className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
+                      <span>Video Tutorials · {week.focus_skill}</span>
+                    </p>
+                    {!user && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requireAuth(
+                            `Sign in once to unlock curated YouTube video lessons for ${week.focus_skill}`,
+                            () => void loadCuratedVideos()
+                          )
+                        }
+                        className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+                        style={{ borderColor: "rgba(34, 211, 238, 0.4)", color: "var(--accent)" }}
+                      >
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        <span>Watch Free Videos (Sign In)</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {user && videosLoading && videoGroups.length === 0 && (
+                    <div className="skeleton-shimmer mt-2 h-16" />
+                  )}
+
+                  {user && (() => {
+                    const grp = videoGroups.find((g) => g.skill.toLowerCase() === week.focus_skill.toLowerCase());
+                    if (!grp || grp.videos.length === 0) {
+                      return !videosLoading ? (
+                        <button
+                          type="button"
+                          onClick={() => void loadCuratedVideos()}
+                          className="btn-secondary mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
+                          <span>Load Curated YouTube Videos</span>
+                        </button>
+                      ) : null;
+                    }
+                    return (
+                      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                        {grp.videos.slice(0, 2).map((vid) => (
+                          <a
+                            key={vid.url}
+                            href={vid.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-3 rounded-xl border p-2.5 transition-colors hover:border-red-400/60"
+                            style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+                          >
+                            {vid.thumbnail ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={vid.thumbnail}
+                                alt=""
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="h-12 w-20 shrink-0 rounded-lg object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-12 w-20 shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-400">
+                                <PlayCircle className="h-5 w-5" aria-hidden="true" />
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="line-clamp-2 text-xs font-semibold leading-snug">{vid.title}</p>
+                              <p className="mt-0.5 truncate text-[10px]" style={{ color: "var(--muted)" }}>
+                                {vid.channel}
+                                {vid.duration ? ` · ${vid.duration}` : ""}
+                                {vid.views ? ` · ${vid.views}` : ""}
+                              </p>
+                            </div>
+                          </a>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
               </article>
             </motion.div>
           ))}

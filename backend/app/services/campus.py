@@ -99,19 +99,21 @@ def save_consented_survey(
     target_role: str,
     skills: List[str],
     top_skills: Optional[List[SkillDemandItem]] = None,
+    college_code: Optional[str] = None,
 ) -> SurveyResponse:
-    """Persist an anonymous consented student profile (is_sample=0, no PII)."""
+    """Persist an anonymous consented student profile (is_sample=0, optional college affiliation)."""
     init_db()
     student_id = f"stu_{uuid.uuid4().hex[:12]}"
     norm_skills = normalize_skill_list(skills)
     now = datetime.now(timezone.utc).isoformat()
     clean_branch = branch.strip().upper() if len(branch.strip()) <= 5 else branch.strip()
+    clean_code = college_code.strip().upper() if college_code and college_code.strip() else None
 
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO students (id, branch, target_role, skills, created_at, is_sample)
-            VALUES (?, ?, ?, ?, ?, 0)
+            INSERT INTO students (id, branch, target_role, skills, created_at, is_sample, college_code)
+            VALUES (?, ?, ?, ?, ?, 0, ?)
             """,
             (
                 student_id,
@@ -119,6 +121,7 @@ def save_consented_survey(
                 target_role.strip(),
                 json.dumps(norm_skills, ensure_ascii=False),
                 now,
+                clean_code,
             ),
         )
         if top_skills:
@@ -158,15 +161,39 @@ def build_campus_report(
     postings: list,
     is_cached: bool,
     include_sample: bool = True,
+    college_code: Optional[str] = None,
 ) -> CampusReportResponse:
-    """Aggregate student skill profiles by branch and rank campus-wide workshops."""
+    """Aggregate student skill profiles by branch (with optional TPO college isolation)."""
     ensure_sample_students_seeded()
+    clean_code = college_code.strip().upper() if college_code and college_code.strip() else None
+    affiliated_apps = 0
 
     with get_connection() as conn:
-        if include_sample:
-            rows = conn.execute("SELECT id, branch, target_role, skills, is_sample FROM students").fetchall()
+        if clean_code:
+            real_rows = conn.execute(
+                "SELECT id, branch, target_role, skills, is_sample FROM students WHERE is_sample = 0 AND college_code = ?",
+                (clean_code,),
+            ).fetchall()
+            if real_rows or not include_sample:
+                rows = real_rows
+            else:
+                rows = conn.execute(
+                    "SELECT id, branch, target_role, skills, is_sample FROM students WHERE is_sample = 1"
+                ).fetchall()
+            app_cnt = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM applications WHERE college_code = ?",
+                (clean_code,),
+            ).fetchone()
+            affiliated_apps = int(app_cnt["cnt"]) if app_cnt else 0
         else:
-            rows = conn.execute("SELECT id, branch, target_role, skills, is_sample FROM students WHERE is_sample = 0").fetchall()
+            if include_sample:
+                rows = conn.execute(
+                    "SELECT id, branch, target_role, skills, is_sample FROM students WHERE college_code IS NULL"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, branch, target_role, skills, is_sample FROM students WHERE is_sample = 0 AND college_code IS NULL"
+                ).fetchall()
 
     all_students = [
         {
@@ -281,4 +308,6 @@ def build_campus_report(
         workshops=workshops,
         branch_breakdown=branch_breakdown,
         hiring_companies=extract_hiring_companies(postings),
+        college_code=clean_code,
+        affiliated_applications=affiliated_apps,
     )

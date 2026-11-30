@@ -4,11 +4,15 @@ from typing import AsyncIterator, List, Optional, Tuple
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.cache import get_postings_cache, init_db, make_query_key
+from app.cache import get_latest_postings_cache, get_postings_cache, init_db, make_query_key
 from app.config import settings
 from app.models import (
     AnalyzeRequest,
     AnalyzeResponse,
+    ApplicationRecord,
+    ApplyRequest,
+    AuthConfigResponse,
+    AuthSessionRequest,
     CampusReportResponse,
     InternshipsRequest,
     InternshipsResponse,
@@ -20,8 +24,23 @@ from app.models import (
     RoadmapRequest,
     RoadmapResponse,
     SkillDemandItem,
+    SmartAlertsRequest,
+    SmartAlertsResponse,
     SurveyRequest,
     SurveyResponse,
+    TpoRegisterRequest,
+    TpoRegisterResponse,
+    UserProfileResponse,
+    VideosRequest,
+    VideosResponse,
+)
+from app.services.auth_alerts import (
+    evaluate_smart_alerts,
+    list_user_applications,
+    record_guided_application,
+    register_tpo_college,
+    upsert_user_profile,
+    verify_supabase_token,
 )
 from app.services.campus import (
     build_campus_report,
@@ -32,13 +51,16 @@ from app.services.internships import build_internships_hub
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
 from app.services.roadmap import build_roadmap
-from app.services.recommend import recommend_roles_for_student
+from app.services.recommend import find_matching_jobs_for_postings, recommend_roles_for_student
 from app.services.scoring import (
+    compute_compensation_summary,
     compute_match_and_gaps,
+    compute_post_skill_unlocks,
     compute_skill_demand,
     extract_hiring_companies,
 )
 from app.services.skills import extract_skills_from_resume_bytes, normalize_skill_list
+from app.services.videos import fetch_videos_for_skills
 
 
 @asynccontextmanager
@@ -92,12 +114,14 @@ async def _get_role_market_snapshot(
     role: str,
     city: str,
     force_refresh: bool = False,
+    remote_only: bool = False,
 ) -> Tuple[List[NormalizedPosting], List[SkillDemandItem], bool, str]:
     postings, postings_cached = await fetch_postings_for_role(
         role=role,
         city=city,
         target_count=50,
         force_refresh=force_refresh,
+        remote_only=remote_only,
     )
     if not postings:
         raise HTTPException(status_code=404, detail=f"No postings found for '{role}' in '{city}'.")
@@ -138,9 +162,16 @@ async def analyze_student(req: AnalyzeRequest) -> AnalyzeResponse:
         role=req.role,
         city=req.city,
         force_refresh=req.force_refresh,
+        remote_only=req.remote_only,
     )
     norm_student = normalize_skill_list(req.skills)
     score, covered, missing = compute_match_and_gaps(top_skills, norm_student)
+    extractions, _, _ = await extract_skills_for_postings(postings)
+    unlock_targets, post_score, unlock_opps = compute_post_skill_unlocks(
+        postings, extractions, top_skills, norm_student, limit=8
+    )
+    gj_count = sum(1 for p in postings if p.source == "google_jobs")
+    li_count = sum(1 for p in postings if p.source == "linkedin")
 
     return AnalyzeResponse(
         role=req.role,
@@ -155,6 +186,12 @@ async def analyze_student(req: AnalyzeRequest) -> AnalyzeResponse:
         missing_skills=missing,
         top_skills=top_skills[:15],
         hiring_companies=extract_hiring_companies(postings),
+        compensation=compute_compensation_summary(postings),
+        google_jobs_count=gj_count,
+        linkedin_jobs_count=li_count,
+        unlocked_target_skills=unlock_targets,
+        post_skill_match_score=post_score,
+        unlock_opportunities=unlock_opps,
     )
 
 
@@ -174,6 +211,7 @@ async def campus_report(
     role: str = Query(default="Web Developer"),
     city: str = Query(default="Jaipur"),
     include_sample: bool = Query(default=True),
+    college_code: Optional[str] = Query(default=None),
 ) -> CampusReportResponse:
     postings, top_skills, is_cached, _ = await _get_role_market_snapshot(role=role, city=city)
     return build_campus_report(
@@ -184,6 +222,7 @@ async def campus_report(
         postings=postings,
         is_cached=is_cached,
         include_sample=include_sample,
+        college_code=college_code,
     )
 
 
@@ -205,6 +244,7 @@ async def submit_survey(req: SurveyRequest) -> SurveyResponse:
         target_role=req.target_role,
         skills=req.skills,
         top_skills=top_skills,
+        college_code=req.college_code,
     )
 
 
@@ -253,4 +293,104 @@ async def get_internships_hub(req: InternshipsRequest) -> InternshipsResponse:
         branch=req.branch,
         skills=req.skills,
         fetch_live=req.fetch_live,
+        remote_only=req.remote_only,
     )
+
+
+# --- Phase 2 Endpoints: Auth, TPO Registration, Scrapingdog Videos, Guided Apply & Alerts ---
+
+
+@app.get("/auth/config", response_model=AuthConfigResponse)
+def auth_config() -> AuthConfigResponse:
+    url = (settings.supabase_url or "").strip() or None
+    anon = (settings.supabase_anon_key or settings.supabase_key or "").strip() or None
+    return AuthConfigResponse(
+        supabase_configured=bool(url and anon),
+        supabase_url=url,
+        supabase_anon_key=anon,
+    )
+
+
+@app.post("/auth/session", response_model=UserProfileResponse)
+async def upsert_auth_session(req: AuthSessionRequest) -> UserProfileResponse:
+    resolved_uid = req.user_id
+    resolved_email = req.email
+    auth_mode = "local"
+    if req.access_token:
+        sb_user = await verify_supabase_token(req.access_token)
+        if sb_user:
+            resolved_uid = str(sb_user.get("id") or resolved_uid or "")
+            resolved_email = str(sb_user.get("email") or resolved_email)
+            auth_mode = "supabase"
+    return upsert_user_profile(
+        user_id=resolved_uid,
+        email=resolved_email,
+        full_name=req.full_name,
+        role=req.role,
+        college_code=req.college_code,
+        college_name=req.college_name,
+        target_role=req.target_role,
+        city=req.city,
+        branch=req.branch,
+        skills=req.skills,
+        desktop_alerts=req.desktop_alerts,
+        auth_mode=auth_mode,
+    )
+
+
+@app.post("/tpo/register", response_model=TpoRegisterResponse)
+def tpo_register(req: TpoRegisterRequest) -> TpoRegisterResponse:
+    return register_tpo_college(
+        college_code=req.college_code,
+        college_name=req.college_name,
+        tpo_email=req.tpo_email,
+    )
+
+
+@app.post("/videos", response_model=VideosResponse)
+async def get_skill_videos(req: VideosRequest) -> VideosResponse:
+    groups = await fetch_videos_for_skills(req.skills, force_refresh=req.force_refresh)
+    return VideosResponse(groups=groups)
+
+
+@app.post("/apply", response_model=ApplicationRecord)
+def apply_to_job(req: ApplyRequest) -> ApplicationRecord:
+    return record_guided_application(req)
+
+
+@app.get("/applications", response_model=List[ApplicationRecord])
+def get_applications(user_id: str = Query(..., min_length=2)) -> List[ApplicationRecord]:
+    return list_user_applications(user_id)
+
+
+@app.post("/alerts/evaluate", response_model=SmartAlertsResponse)
+async def evaluate_alerts_endpoint(req: SmartAlertsRequest) -> SmartAlertsResponse:
+    cached = get_postings_cache(make_query_key(req.role, req.city)) or get_latest_postings_cache(req.role, req.city)
+    eligible_jobs: List[dict] = []
+    trending_missing: List[str] = []
+
+    if isinstance(cached, dict) and isinstance(cached.get("postings"), list) and cached["postings"]:
+        postings = [NormalizedPosting(**p) for p in cached["postings"]]
+        extractions, _, _ = await extract_skills_for_postings(postings)
+        demand = compute_skill_demand(postings, extractions)
+        norm_student = normalize_skill_list(req.skills)
+        _, _, missing = compute_match_and_gaps(demand, norm_student)
+        trending_missing = [m.skill for m in missing[:4]]
+        matches = find_matching_jobs_for_postings(postings, extractions, norm_student, limit=10)
+        eligible_jobs = [
+            {
+                "job_id": j.job_id,
+                "title": j.title,
+                "company": j.company,
+                "location": j.location,
+                "apply_link": j.apply_link,
+                "salary_text": j.salary_text,
+                "match_percent": j.job_match_percent,
+                "matched_skills": j.matched_skills,
+                "missing_skills": j.missing_skills,
+            }
+            for j in matches
+            if j.job_match_percent >= 70.0
+        ]
+
+    return evaluate_smart_alerts(req, eligible_jobs=eligible_jobs, trending_missing=trending_missing)

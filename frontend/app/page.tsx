@@ -12,6 +12,8 @@ import {
   Sparkles,
   Target,
 } from "lucide-react";
+import { AuthModal } from "@/components/AuthModal";
+import { ConfirmApplyModal } from "@/components/ConfirmApplyModal";
 import { Navbar, type AppView } from "@/components/Navbar";
 import { InternshipHubView } from "@/components/InternshipHubView";
 import { PlacementDashboard } from "@/components/PlacementDashboard";
@@ -20,6 +22,7 @@ import { RoleCompareView } from "@/components/RoleCompareView";
 import { RoleFinderView } from "@/components/RoleFinderView";
 import { StudentForm } from "@/components/StudentForm";
 import { analyzeStudent, fetchRolesMeta, generateRoadmap } from "@/lib/api";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { DEFAULT_ROLES } from "@/lib/skillCatalog";
 import type { AnalyzeResponse, RoadmapResponse } from "@/lib/types";
 
@@ -34,6 +37,15 @@ const LOADING_STEPS = [
 ];
 
 export default function HomePage() {
+  return (
+    <AuthProvider>
+      <HomeContent />
+    </AuthProvider>
+  );
+}
+
+function HomeContent() {
+  const { refreshAlerts } = useAuth();
   const [view, setView] = useState<AppView>("form");
   const [roles, setRoles] = useState<string[]>(DEFAULT_ROLES);
   const [cities, setCities] = useState<string[]>(DEFAULT_CITIES);
@@ -80,6 +92,12 @@ export default function HomePage() {
         setAnalysis(res);
         setView("results");
         setHasUnseenResults(false);
+        void refreshAlerts({
+          role: res.role,
+          city: res.city,
+          skills: res.student_skills,
+          matchScore: res.match_score,
+        });
 
         // Automatically build the 30-day roadmap from top missing skills
         const topMissing = res.missing_skills.slice(0, 5).map((m) => m.skill);
@@ -108,7 +126,7 @@ export default function HomePage() {
         setRefreshing(false);
       }
     },
-    []
+    [refreshAlerts]
   );
 
   useEffect(() => {
@@ -221,6 +239,10 @@ export default function HomePage() {
           onNavigate={handleNavigate}
           hasResults={Boolean(analysis)}
           hasUnseenResults={hasUnseenResults}
+          currentRole={analysis?.role || role}
+          currentCity={analysis?.city || city}
+          currentSkills={analysis?.student_skills || skills}
+          matchScore={analysis?.match_score ?? 0}
         />
 
         <main className="flex-1">
@@ -533,7 +555,7 @@ export default function HomePage() {
               </span>
               <span>SkillGap Campus · Built for JECRC &amp; Indian Engineering Campuses</span>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <button
                 type="button"
                 onClick={() => setView("form")}
@@ -572,6 +594,14 @@ export default function HomePage() {
             </div>
           </div>
         </footer>
+
+        <AuthModal
+          currentRole={role}
+          currentCity={city}
+          currentBranch={branch}
+          currentSkills={skills}
+        />
+        <ConfirmApplyModal branch={branch} />
       </div>
     </MotionConfig>
   );

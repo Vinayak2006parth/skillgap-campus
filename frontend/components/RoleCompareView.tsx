@@ -278,6 +278,28 @@ export function RoleCompareView({
                     </div>
                   </div>
 
+                  {res.compensation &&
+                    (res.compensation.disclosed_count > 0 || res.compensation.remote_count > 0) && (
+                      <div
+                        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                        style={{ borderColor: "var(--border)", background: "var(--elevated)" }}
+                      >
+                        <span style={{ color: "var(--muted)" }}>
+                          Market Pay:{" "}
+                          <strong className="tabular-nums" style={{ color: "var(--success)" }}>
+                            {res.compensation.annual_median_lpa
+                              ? `₹${res.compensation.annual_median_lpa}L/yr median`
+                              : res.compensation.monthly_median_inr
+                                ? `₹${Math.round(res.compensation.monthly_median_inr / 1000)}K/mo median`
+                                : "Disclosed"}
+                          </strong>
+                        </span>
+                        <span className="tabular-nums" style={{ color: "var(--accent)" }}>
+                          {res.compensation.remote_count} remote
+                        </span>
+                      </div>
+                    )}
+
                   <div className="mt-4">
                     <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
                       Top 4 Gaps to Learn

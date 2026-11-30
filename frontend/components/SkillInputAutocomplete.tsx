@@ -84,8 +84,8 @@ export function SkillInputAutocomplete({
 
   return (
     <div className="relative">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
+      <div className="flex min-w-0 gap-2">
+        <div className="relative min-w-0 flex-1">
           <input
             id={inputId}
             type="text"

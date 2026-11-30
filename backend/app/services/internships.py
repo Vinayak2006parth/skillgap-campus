@@ -11,7 +11,12 @@ from app.models import (
 )
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
-from app.services.scoring import compute_match_and_gaps, compute_skill_demand
+from app.services.scoring import (
+    compute_compensation_summary,
+    compute_match_and_gaps,
+    compute_skill_demand,
+    priority_sort_tuple,
+)
 from app.services.skills import (
     has_paid_training_warning,
     is_intern_posting,
@@ -76,7 +81,16 @@ YEAR_GUIDANCE: Dict[Literal["2nd", "3rd"], Dict[str, object]] = {
 }
 
 
-def _load_cached_intern_postings(track: str, city: str) -> Optional[List[NormalizedPosting]]:
+def _load_cached_intern_postings(
+    track: str,
+    city: str,
+    remote_only: bool = False,
+) -> Optional[List[NormalizedPosting]]:
+    if remote_only:
+        rem = get_postings_cache(f"{make_query_key(track, city)}|remote")
+        if isinstance(rem, dict) and isinstance(rem.get("postings"), list) and rem["postings"]:
+            return [NormalizedPosting(**p) for p in rem["postings"]]
+        return None
     exact = get_postings_cache(make_query_key(track, city))
     if isinstance(exact, dict) and isinstance(exact.get("postings"), list) and exact["postings"]:
         return [NormalizedPosting(**p) for p in exact["postings"]]
@@ -95,7 +109,8 @@ def _filter_strict_intern_postings(
     filtered_p: List[NormalizedPosting] = []
     filtered_e: List[ExtractedPostingSkills] = []
     for p in postings:
-        if is_intern_posting(p.title, p.description):
+        emp_is_intern = "intern" in (p.employment_type or "").lower()
+        if emp_is_intern or is_intern_posting(p.title, p.description):
             filtered_p.append(p)
             if p.job_id in ext_map:
                 filtered_e.append(ext_map[p.job_id])
@@ -109,13 +124,13 @@ def _build_posting_matches(
     extractions: List[ExtractedPostingSkills],
     norm_student: List[str],
     year: Literal["2nd", "3rd"],
-    limit: int = 12,
+    limit: int = 20,
 ) -> List[InternshipPostingMatch]:
     student_set = {s.lower() for s in norm_student}
     posting_by_id = {p.job_id: p for p in postings}
     ext_by_id = {e.job_id: e for e in extractions if e.job_id in posting_by_id}
 
-    scored: List[Tuple[Tuple[int, int, float, int], InternshipPostingMatch]] = []
+    scored: List[Tuple[Tuple[int, int, int, int, int, float, int], InternshipPostingMatch]] = []
     for job_id, ext in ext_by_id.items():
         p = posting_by_id[job_id]
         raw_skills = normalize_skill_list(list(ext.required_skills) + list(ext.nice_to_have))
@@ -129,7 +144,7 @@ def _build_posting_matches(
         matched = [s for s in job_skills if s.lower() in student_set]
         missing = [s for s in job_skills if s.lower() not in student_set]
         pct = round((len(matched) / len(job_skills)) * 100.0, 1)
-        verified_title = is_intern_posting(p.title, "")
+        verified_title = is_intern_posting(p.title, "") or ("intern" in (p.employment_type or "").lower())
         fee_warn = has_paid_training_warning(p.description)
         has_link = 1 if p.apply_link else 0
 
@@ -145,10 +160,27 @@ def _build_posting_matches(
             match_percent=pct,
             has_fee_warning=fee_warn,
             is_verified_title=verified_title,
+            salary_text=p.salary_text,
+            salary_min_monthly_inr=p.salary_min_monthly_inr,
+            salary_max_monthly_inr=p.salary_max_monthly_inr,
+            salary_min_lpa=p.salary_min_lpa,
+            salary_max_lpa=p.salary_max_lpa,
+            is_remote=p.is_remote,
+            employment_type=p.employment_type,
+            thumbnail=p.thumbnail,
+            apply_options=p.apply_options,
+            posted_date=p.posted_date,
+            posted_hours_ago=p.posted_hours_ago,
+            is_new_job=p.is_new_job,
+            deadline_text=p.deadline_text,
+            deadline_days_left=p.deadline_days_left,
+            is_closing_soon=p.is_closing_soon,
+            priority_bucket=p.priority_bucket,
         )
-        scored.append(((1 if verified_title else 0, len(matched), pct, has_link), item))
+        p_rank, p_sub1, p_sub2 = priority_sort_tuple(p.priority_bucket, p.posted_hours_ago, p.deadline_days_left)
+        scored.append(((0 if verified_title else 1, p_rank, p_sub1, p_sub2, -len(matched), -pct, -has_link), item))
 
-    scored.sort(key=lambda x: (-x[0][0], -x[0][1], -x[0][2], -x[0][3], x[1].title.lower()))
+    scored.sort(key=lambda x: (*x[0], x[1].title.lower()))
     return [item for _, item in scored[:limit]]
 
 
@@ -194,6 +226,7 @@ async def build_internships_hub(
     branch: str,
     skills: List[str],
     fetch_live: bool = True,
+    remote_only: bool = False,
 ) -> InternshipsResponse:
     """Evaluate 2nd/3rd year internship readiness across live intern postings & tracks."""
     norm_student = normalize_skill_list(skills)
@@ -206,10 +239,15 @@ async def build_internships_hub(
     selected_market_backed = False
 
     for tr in INTERNSHIP_TRACKS:
-        cached_ps = _load_cached_intern_postings(tr, city)
+        cached_ps = _load_cached_intern_postings(tr, city, remote_only=(remote_only and tr == resolved_track))
         if not cached_ps and tr == resolved_track and fetch_live:
             try:
-                live_ps, _ = await fetch_postings_for_role(role=tr, city=city, target_count=35)
+                live_ps, _ = await fetch_postings_for_role(
+                    role=tr,
+                    city=city,
+                    target_count=35,
+                    remote_only=remote_only,
+                )
                 if live_ps:
                     cached_ps = live_ps
             except Exception:
@@ -253,11 +291,13 @@ async def build_internships_hub(
             selected_extractions,
             norm_student,
             year=year,
-            limit=12,
+            limit=20,
         )
+        comp = compute_compensation_summary(selected_postings)
     else:
         score, covered, missing = _score_year_calibrated([], norm_student, "2nd", resolved_track)
         posting_matches = []
+        comp = None
 
     guidance = YEAR_GUIDANCE[year]
     return InternshipsResponse(
@@ -276,4 +316,8 @@ async def build_internships_hub(
         starter_checklist=list(guidance["checklist"]),  # type: ignore[arg-type]
         track_summaries=summaries,
         postings=posting_matches,
+        remote_only=remote_only,
+        remote_count=comp.remote_count if comp else 0,
+        stipend_count=comp.disclosed_count if comp else 0,
+        compensation=comp,
     )

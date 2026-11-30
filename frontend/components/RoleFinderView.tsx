@@ -7,15 +7,20 @@ import {
   Briefcase,
   Building,
   CheckCircle2,
+  Clock,
   Database,
   ExternalLink,
+  Globe,
+  IndianRupee,
   MapPin,
   RefreshCw,
+  Rocket,
   Sparkles,
   Trophy,
   X,
 } from "lucide-react";
 import { recommendRoles } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { getSuggestedSkillsForRole } from "@/lib/skillCatalog";
 import type { RecommendRolesResponse, RoleRecommendationItem } from "@/lib/types";
 import { MatchScoreRing } from "./MatchScoreRing";
@@ -41,6 +46,7 @@ export function RoleFinderView({
   onChangeSkills,
   onSelectRoleForRoadmap,
 }: RoleFinderViewProps) {
+  const { openGuidedApply } = useAuth();
   const [skillInput, setSkillInput] = useState("");
   const [data, setData] = useState<RecommendRolesResponse | null>(null);
   const [selectedRole, setSelectedRole] = useState<RoleRecommendationItem | null>(null);
@@ -334,7 +340,48 @@ export function RoleFinderView({
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold leading-snug">{job.title}</h4>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h4 className="text-sm font-bold leading-snug">{job.title}</h4>
+                            {job.is_new_job && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                style={{ background: "rgba(34, 211, 238, 0.18)", color: "var(--accent)" }}
+                              >
+                                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                New{job.posted_date ? ` · ${job.posted_date}` : ""}
+                              </span>
+                            )}
+                            {job.deadline_text && (
+                              <span
+                                className="tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{
+                                  background: job.is_closing_soon ? "rgba(248, 113, 113, 0.16)" : "rgba(251, 191, 36, 0.16)",
+                                  color: job.is_closing_soon ? "var(--danger)" : "var(--warning)",
+                                }}
+                              >
+                                <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                                {job.deadline_text}
+                              </span>
+                            )}
+                            {job.salary_text && (
+                              <span
+                                className="tabular-nums inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(52, 211, 153, 0.16)", color: "var(--success)" }}
+                              >
+                                <IndianRupee className="h-2.5 w-2.5" aria-hidden="true" />
+                                {job.salary_text}
+                              </span>
+                            )}
+                            {job.is_remote && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(34, 211, 238, 0.14)", color: "var(--accent)" }}
+                              >
+                                <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                                Remote
+                              </span>
+                            )}
+                          </div>
                           <div
                             className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                             style={{ color: "var(--muted)" }}
@@ -358,15 +405,26 @@ export function RoleFinderView({
                             {job.job_match_percent}% skill overlap
                           </span>
                           {job.apply_link && (
-                            <a
-                              href={job.apply_link}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openGuidedApply({
+                                  job_id: job.job_id,
+                                  title: job.title,
+                                  company: job.company,
+                                  location: job.location || city,
+                                  apply_link: job.apply_link,
+                                  salary_text: job.salary_text,
+                                  match_percent: job.job_match_percent,
+                                  matched_skills: job.matched_skills,
+                                  missing_skills: job.missing_skills,
+                                })
+                              }
                               className="btn-primary flex min-h-[34px] items-center gap-1 px-3 py-1 text-xs font-semibold"
                             >
                               <span>Apply</span>
                               <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
+                            </button>
                           )}
                         </div>
                       </div>
@@ -393,6 +451,55 @@ export function RoleFinderView({
                       </div>
                     </motion.article>
                   ))}
+                </div>
+              )}
+
+              {activeRole.unlock_opportunities && activeRole.unlock_opportunities.length > 0 && (
+                <div className="mt-6 border-t pt-5" style={{ borderColor: "var(--border)" }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Rocket className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                      <h4 className="text-sm font-bold">
+                        Jobs Unlocked After Learning Top Gaps
+                        {activeRole.post_skill_match_score ? ` (${activeRole.match_score}% → ${activeRole.post_skill_match_score}%)` : ""}
+                      </h4>
+                    </div>
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {activeRole.unlock_opportunities.slice(0, 4).map((opp) => (
+                      <div
+                        key={`rf-unlock-${opp.job_id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold">{opp.title}</p>
+                          <p className="truncate text-[11px]" style={{ color: "var(--muted)" }}>
+                            {opp.company} · Learn: {opp.skills_needed_to_unlock.join(" + ")}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-bold"
+                            style={{ background: "rgba(52, 211, 153, 0.16)", color: "var(--success)" }}
+                          >
+                            {opp.current_match_percent}% → {opp.after_learning_match_percent}%
+                          </span>
+                          {opp.apply_link && (
+                            <a
+                              href={opp.apply_link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold"
+                            >
+                              <span>Open</span>
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </section>

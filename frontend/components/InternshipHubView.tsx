@@ -1,22 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
   Building,
   CheckCircle2,
+  Clock,
   Database,
   ExternalLink,
+  Flame,
+  Globe,
   GraduationCap,
+  IndianRupee,
   MapPin,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import { fetchInternshipsHub } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { getSuggestedSkillsForRole } from "@/lib/skillCatalog";
 import type { InternshipsResponse } from "@/lib/types";
 import { MatchScoreRing } from "./MatchScoreRing";
@@ -49,8 +55,13 @@ export function InternshipHubView({
   onChangeSkills,
   onOpenRoadmapForTrack,
 }: InternshipHubViewProps) {
+  const { openGuidedApply } = useAuth();
   const [year, setYear] = useState<"2nd" | "3rd">("3rd");
   const [track, setTrack] = useState<string>("Software Engineer Intern");
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [stipendOnly, setStipendOnly] = useState(false);
+  const [freshFilter, setFreshFilter] = useState<"all" | "new" | "closing">("all");
+  const [sortBy, setSortBy] = useState<"priority" | "match" | "stipend">("priority");
   const [skillInput, setSkillInput] = useState("");
   const [report, setReport] = useState<InternshipsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -67,6 +78,7 @@ export function InternshipHubView({
         branch,
         skills,
         fetch_live: true,
+        remote_only: remoteOnly,
       });
       setReport(res);
     } catch (err) {
@@ -74,7 +86,40 @@ export function InternshipHubView({
     } finally {
       setLoading(false);
     }
-  }, [year, track, city, branch, skills]);
+  }, [year, track, city, branch, skills, remoteOnly]);
+
+  const newCount = useMemo(
+    () => (report?.postings || []).filter((p) => p.is_new_job).length,
+    [report]
+  );
+  const closingCount = useMemo(
+    () => (report?.postings || []).filter((p) => p.is_closing_soon || Boolean(p.deadline_text)).length,
+    [report]
+  );
+
+  const filteredPostings = useMemo(() => {
+    if (!report) return [];
+    let list = report.postings;
+    if (stipendOnly) {
+      list = list.filter((p) => Boolean(p.salary_text));
+    }
+    if (freshFilter === "new") {
+      list = list.filter((p) => p.is_new_job);
+    } else if (freshFilter === "closing") {
+      list = list.filter((p) => p.is_closing_soon || Boolean(p.deadline_text));
+    }
+    if (sortBy === "match") {
+      list = [...list].sort((a, b) => b.match_percent - a.match_percent);
+    } else if (sortBy === "stipend") {
+      list = [...list].sort((a, b) => {
+        const aVal = a.salary_max_monthly_inr ?? (a.salary_max_lpa ? (a.salary_max_lpa * 100000) / 12 : 0);
+        const bVal = b.salary_max_monthly_inr ?? (b.salary_max_lpa ? (b.salary_max_lpa * 100000) / 12 : 0);
+        if (bVal !== aVal) return bVal - aVal;
+        return b.match_percent - a.match_percent;
+      });
+    }
+    return list;
+  }, [report, stipendOnly, freshFilter, sortBy]);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -380,31 +425,124 @@ export function InternshipHubView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xl font-bold">
-                  Live {report.track} Openings · {report.city}
+                  Live {report.track} Openings · {remoteOnly ? "Remote / WFH" : report.city}
                 </h3>
                 <p className="text-sm" style={{ color: "var(--muted)" }}>
-                  Filtered to intern/trainee postings with automatic paid-training fee screening.
+                  Screened for paid-training fees with Scrapingdog Google Jobs stipend &amp; work-mode tags.
                 </p>
               </div>
               <span
                 className="tabular-nums rounded-full px-2.5 py-1 text-xs font-semibold"
                 style={{ background: "rgba(34, 211, 238, 0.14)", color: "var(--accent)" }}
               >
-                {report.postings.length} openings
+                {filteredPostings.length} openings
               </span>
             </div>
 
-            {report.postings.length === 0 ? (
+            {/* Work-Mode & Stipend Filters */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: "var(--border)" }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRemoteOnly((v) => !v)}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all"
+                  style={
+                    remoteOnly
+                      ? { background: "var(--brand-gradient)", borderColor: "transparent", color: "#ffffff" }
+                      : { background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }
+                  }
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remote / WFH{(report.remote_count ?? 0) > 0 ? ` (${report.remote_count})` : ""}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStipendOnly((v) => !v)}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all"
+                  style={
+                    stipendOnly
+                      ? { background: "rgba(52, 211, 153, 0.2)", borderColor: "var(--success)", color: "var(--success)" }
+                      : { background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }
+                  }
+                >
+                  <IndianRupee className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Stipend Listed{(report.stipend_count ?? 0) > 0 ? ` (${report.stipend_count})` : ""}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFreshFilter((f) => (f === "new" ? "all" : "new"))}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all"
+                  style={
+                    freshFilter === "new"
+                      ? { background: "rgba(34, 211, 238, 0.2)", borderColor: "var(--accent)", color: "var(--accent)" }
+                      : { background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }
+                  }
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>New (≤3d){newCount > 0 ? ` (${newCount})` : ""}</span>
+                </button>
+
+                {closingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFreshFilter((f) => (f === "closing" ? "all" : "closing"))}
+                    className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all"
+                    style={
+                      freshFilter === "closing"
+                        ? { background: "rgba(251, 191, 36, 0.2)", borderColor: "var(--warning)", color: "var(--warning)" }
+                        : { background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }
+                    }
+                  >
+                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Closing Soon ({closingCount})</span>
+                  </button>
+                )}
+              </div>
+
+              <select
+                aria-label="Sort internship openings"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "priority" | "match" | "stipend")}
+                className="min-h-[34px] rounded-xl border px-2.5 text-xs font-medium"
+                style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }}
+              >
+                <option value="priority">Sort: New &amp; Closing First</option>
+                <option value="match">Sort: Best Skill Match</option>
+                <option value="stipend">Sort: Highest Stipend / Pay</option>
+              </select>
+            </div>
+
+            {filteredPostings.length === 0 ? (
               <div
                 className="mt-5 rounded-xl border p-5 text-sm"
                 style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
               >
-                No live postings cached for {report.track} in {report.city} yet. Try switching city to{" "}
-                <strong>Jaipur</strong>, <strong>Bengaluru</strong>, or <strong>India</strong>.
+                No matching postings found for the active filters.{" "}
+                {(remoteOnly || stipendOnly || freshFilter !== "all") ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoteOnly(false);
+                      setStipendOnly(false);
+                      setFreshFilter("all");
+                    }}
+                    className="font-semibold underline"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    Reset filters
+                  </button>
+                ) : (
+                  <>
+                    Try switching city to <strong>Jaipur</strong>, <strong>Bengaluru</strong>, or{" "}
+                    <strong>India</strong>.
+                  </>
+                )}
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                {report.postings.map((job, idx) => (
+                {filteredPostings.map((job, idx) => (
                   <motion.article
                     key={job.job_id}
                     initial={{ opacity: 0, y: 10 }}
@@ -414,44 +552,105 @@ export function InternshipHubView({
                     style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="text-sm font-bold leading-snug">{job.title}</h4>
-                          {job.is_verified_title && (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                              style={{ background: "rgba(52, 211, 153, 0.14)", color: "var(--success)" }}
-                            >
-                              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                              Intern Title
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {job.thumbnail && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={job.thumbnail}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                            className="mt-0.5 h-8 w-8 shrink-0 rounded-lg border bg-white object-contain p-0.5"
+                            style={{ borderColor: "var(--border)" }}
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h4 className="text-sm font-bold leading-snug">{job.title}</h4>
+                            {job.is_new_job && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                style={{ background: "rgba(34, 211, 238, 0.18)", color: "var(--accent)" }}
+                              >
+                                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                New{job.posted_date ? ` · ${job.posted_date}` : ""}
+                              </span>
+                            )}
+                            {job.deadline_text && (
+                              <span
+                                className="tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{
+                                  background: job.is_closing_soon ? "rgba(248, 113, 113, 0.18)" : "rgba(251, 191, 36, 0.16)",
+                                  color: job.is_closing_soon ? "var(--danger)" : "var(--warning)",
+                                }}
+                              >
+                                <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                                {job.deadline_text}
+                              </span>
+                            )}
+                            {job.salary_text && (
+                              <span
+                                className="tabular-nums inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(52, 211, 153, 0.18)", color: "var(--success)" }}
+                              >
+                                <IndianRupee className="h-2.5 w-2.5" aria-hidden="true" />
+                                {job.salary_text}
+                              </span>
+                            )}
+                            {job.is_remote && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(34, 211, 238, 0.14)", color: "var(--accent)" }}
+                              >
+                                <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                                Remote
+                              </span>
+                            )}
+                            {job.is_verified_title && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(52, 211, 153, 0.14)", color: "var(--success)" }}
+                              >
+                                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                                Intern Title
+                              </span>
+                            )}
+                            {job.has_fee_warning && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ background: "rgba(248, 113, 113, 0.16)", color: "var(--danger)" }}
+                              >
+                                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                                Check Fee Terms
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                            style={{ color: "var(--muted)" }}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              <Building className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
+                              {job.company}
                             </span>
-                          )}
-                          {job.has_fee_warning && (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                              style={{ background: "rgba(248, 113, 113, 0.16)", color: "var(--danger)" }}
-                            >
-                              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                              Check Fee Terms
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                              {job.location || report.city}
                             </span>
-                          )}
-                        </div>
-                        <div
-                          className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                          style={{ color: "var(--muted)" }}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            <Building className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
-                            {job.company}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                            {job.location || report.city}
-                          </span>
+                            {!job.is_new_job && job.posted_date && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                {job.posted_date}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className="tabular-nums rounded-full px-2.5 py-0.5 text-xs font-bold"
                           style={{ background: "rgba(99, 102, 241, 0.18)", color: "var(--accent)" }}
@@ -459,16 +658,47 @@ export function InternshipHubView({
                           {job.match_percent}% match
                         </span>
                         {job.apply_link && (
-                          <a
-                            href={job.apply_link}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openGuidedApply({
+                                job_id: job.job_id,
+                                title: job.title,
+                                company: job.company,
+                                location: job.location || report.city,
+                                apply_link: job.apply_link,
+                                salary_text: job.salary_text,
+                                match_percent: job.match_percent,
+                                matched_skills: job.matched_skills,
+                                missing_skills: job.missing_skills,
+                              })
+                            }
                             className="btn-primary flex min-h-[34px] items-center gap-1 px-3 py-1 text-xs font-semibold"
                           >
                             <span>Apply</span>
                             <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
+                          </button>
                         )}
+                        {job.apply_options &&
+                          job.apply_options
+                            .filter((o) => o.link !== job.apply_link)
+                            .slice(0, 2)
+                            .map((opt, oi) => (
+                              <a
+                                key={`${job.job_id}-ap-${oi}`}
+                                href={opt.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium hover:border-cyan-400"
+                                style={{
+                                  borderColor: "var(--border)",
+                                  background: "var(--surface)",
+                                  color: "var(--text)",
+                                }}
+                              >
+                                {opt.platform}
+                              </a>
+                            ))}
                       </div>
                     </div>
 

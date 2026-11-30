@@ -54,8 +54,51 @@ def init_db() -> None:
                 raw_json TEXT NOT NULL,
                 fetched_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                user_id TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                full_name TEXT NOT NULL DEFAULT '',
+                role TEXT NOT NULL DEFAULT 'student',
+                college_code TEXT DEFAULT NULL,
+                college_name TEXT DEFAULT NULL,
+                target_role TEXT DEFAULT 'Web Developer',
+                city TEXT DEFAULT 'Jaipur',
+                branch TEXT DEFAULT 'CSE',
+                skills_json TEXT NOT NULL DEFAULT '[]',
+                desktop_alerts INTEGER NOT NULL DEFAULT 0,
+                last_active_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS applications (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                job_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                company TEXT NOT NULL,
+                location TEXT NOT NULL DEFAULT '',
+                apply_link TEXT DEFAULT NULL,
+                salary_text TEXT DEFAULT NULL,
+                match_percent REAL NOT NULL DEFAULT 0.0,
+                pitch_text TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'applied',
+                college_code TEXT DEFAULT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tpo_colleges (
+                college_code TEXT PRIMARY KEY,
+                college_name TEXT NOT NULL,
+                tpo_email TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
+        # Lightweight migration for existing databases adding optional college_code on students
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(students)").fetchall()]
+        if "college_code" not in cols:
+            conn.execute("ALTER TABLE students ADD COLUMN college_code TEXT DEFAULT NULL")
 
 
 def make_query_key(role: str, city: str, day: Optional[str] = None) -> str:
