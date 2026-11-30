@@ -319,7 +319,7 @@ export function ResultsView({
             <Download className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
             <span>Markdown</span>
           </button>
-          <button
+          {/* <button
             type="button"
             onClick={() => window.print()}
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
@@ -327,7 +327,7 @@ export function ResultsView({
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Print / PDF</span>
-          </button>
+          </button> */}
           <button
             type="button"
             onClick={() => void handleExportPDF(result, roadmap, user?.full_name || undefined)}
