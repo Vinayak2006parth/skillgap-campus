@@ -26,6 +26,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { downloadStudentCsvReport, downloadStudentMarkdownReport } from "@/lib/reportExport";
 import type { AnalyzeResponse, RoadmapResponse, SkillDemandItem } from "@/lib/types";
+import { saveReportPayload } from "@/lib/reportStore";
 import { DemandChart } from "./DemandChart";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { MatchScoreRing } from "./MatchScoreRing";
@@ -41,6 +42,15 @@ interface ResultsViewProps {
   onRefreshLive: () => void;
   onBackToForm: () => void;
   onOpenCompare?: () => void;
+}
+
+function handleExportPDF(result: AnalyzeResponse, roadmap: RoadmapResponse | null) {
+  saveReportPayload({
+    analysis: result,
+    roadmap: roadmap,
+    generatedAt: new Date().toISOString(),
+  });
+  window.open("/report", "_blank");
 }
 
 const AVATAR_PALETTE = [
@@ -270,6 +280,7 @@ export function ResultsView({
           </button>
           <button
             type="button"
+<<<<<<< Updated upstream
             onClick={() => downloadStudentCsvReport(result)}
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
             title="Download Excel-ready CSV spreadsheet"
@@ -289,7 +300,11 @@ export function ResultsView({
           <button
             type="button"
             onClick={() => window.print()}
+=======
+            onClick={() => handleExportPDF(result, roadmap)}
+>>>>>>> Stashed changes
             className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
+            title="Open professional PDF report in a new tab"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             <span>PDF Report</span>
