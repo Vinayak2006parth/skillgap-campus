@@ -22,6 +22,7 @@ export function AuthModal({
     authModalOpen,
     authModalTab,
     authReason,
+    inviteCollegeCode,
     closeAuthModal,
     setAuthModalTab,
     signIn,
@@ -38,6 +39,9 @@ export function AuthModal({
 
   if (!authModalOpen) return null;
 
+  const effectiveCollegeCode = (collegeCode || inviteCollegeCode || "").trim().toUpperCase();
+  const effectiveLinkCollege = linkCollege || Boolean(inviteCollegeCode);
+
   const submitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
@@ -45,7 +49,7 @@ export function AuthModal({
       setErr("Please enter a valid email address.");
       return;
     }
-    if (authModalTab === "tpo" && !collegeCode.trim()) {
+    if (authModalTab === "tpo" && !effectiveCollegeCode) {
       setErr("Enter a College Code (e.g. JECRC-2026) for Placement Cell access.");
       return;
     }
@@ -57,9 +61,9 @@ export function AuthModal({
         role: authModalTab,
         collegeCode:
           authModalTab === "tpo"
-            ? collegeCode.trim().toUpperCase()
-            : linkCollege && collegeCode.trim()
-              ? collegeCode.trim().toUpperCase()
+            ? effectiveCollegeCode
+            : effectiveLinkCollege && effectiveCollegeCode
+              ? effectiveCollegeCode
               : null,
         collegeName: authModalTab === "tpo" ? collegeName.trim() : null,
         targetRole: currentRole,
@@ -111,7 +115,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ background: "rgba(6, 9, 18, 0.72)", backdropFilter: "blur(6px)" }}
       role="dialog"
       aria-modal="true"
@@ -255,7 +259,7 @@ export function AuthModal({
               <input
                 id="tpo-code"
                 type="text"
-                value={collegeCode}
+                value={collegeCode || inviteCollegeCode || ""}
                 onChange={(e) => setCollegeCode(e.target.value.toUpperCase())}
                 placeholder="e.g. JECRC-2026"
                 className="mt-1 min-h-[40px] w-full rounded-xl border px-3 text-sm uppercase"
@@ -267,16 +271,16 @@ export function AuthModal({
               <label className="flex cursor-pointer items-center gap-2 text-xs">
                 <input
                   type="checkbox"
-                  checked={linkCollege}
+                  checked={effectiveLinkCollege}
                   onChange={(e) => setLinkCollege(e.target.checked)}
                   className="h-3.5 w-3.5 accent-indigo-500"
                 />
                 <span>Affiliated with a college Placement Cell? (Optional)</span>
               </label>
-              {linkCollege && (
+              {effectiveLinkCollege && (
                 <input
                   type="text"
-                  value={collegeCode}
+                  value={collegeCode || inviteCollegeCode || ""}
                   onChange={(e) => setCollegeCode(e.target.value.toUpperCase())}
                   placeholder="Enter College Code (e.g. JECRC-2026)"
                   className="mt-2 min-h-[36px] w-full rounded-lg border px-2.5 text-xs uppercase"

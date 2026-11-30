@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowLeft,
+  Briefcase,
   Building,
   Check,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   FileText,
   Globe,
   IndianRupee,
+  MapPin,
   Printer,
   RefreshCw,
   Rocket,
@@ -25,6 +27,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { downloadStudentCsvReport, downloadStudentMarkdownReport } from "@/lib/reportExport";
+import { getJobSourceStyle } from "@/lib/sourceBadge";
 import type { AnalyzeResponse, RoadmapResponse, SkillDemandItem } from "@/lib/types";
 import { DemandChart } from "./DemandChart";
 import { EvidenceDrawer } from "./EvidenceDrawer";
@@ -41,6 +44,7 @@ interface ResultsViewProps {
   onRefreshLive: () => void;
   onBackToForm: () => void;
   onOpenCompare?: () => void;
+  onOpenSheets?: () => void;
 }
 
 const AVATAR_PALETTE = [
@@ -105,8 +109,9 @@ export function ResultsView({
   onRefreshLive,
   onBackToForm,
   onOpenCompare,
+  onOpenSheets,
 }: ResultsViewProps) {
-  const { openGuidedApply } = useAuth();
+  const { openGuidedApply, requireAuth } = useAuth();
   const [selectedSkill, setSelectedSkill] = useState<SkillDemandItem | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -232,9 +237,11 @@ export function ResultsView({
             style={{ borderColor: "var(--border)", color: "var(--muted)" }}
           >
             Based on <span className="tabular-nums font-semibold">{result.total_postings}</span> real jobs
-            {(result.google_jobs_count || result.linkedin_jobs_count) ? (
+            {(result.google_jobs_count || result.linkedin_jobs_count || result.scraped_jobs_count || result.instagram_jobs_count) ? (
               <span className="ml-1 opacity-85">
-                ({result.google_jobs_count ?? 0} Google Jobs + {result.linkedin_jobs_count ?? 0} LinkedIn)
+                ({result.google_jobs_count ?? 0} Google + {result.linkedin_jobs_count ?? 0} LinkedIn
+                {(result.scraped_jobs_count ?? 0) > 0 ? ` + ${result.scraped_jobs_count} Naukri/Web` : ""}
+                {(result.instagram_jobs_count ?? 0) > 0 ? ` + ${result.instagram_jobs_count} IG` : ""})
               </span>
             ) : null}
           </span>
@@ -268,6 +275,24 @@ export function ResultsView({
               </>
             )}
           </button>
+          {onOpenSheets && (
+            <button
+              type="button"
+              onClick={() =>
+                requireAuth(
+                  "Sign in once to create & auto-update your personal Google Sheet tracker",
+                  onOpenSheets,
+                  "student"
+                )
+              }
+              className="btn-secondary flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+              style={{ borderColor: "rgba(52, 211, 153, 0.45)", color: "var(--success)" }}
+              title="Create & sync live Google Sheet tracker"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Google Sheet</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => downloadStudentCsvReport(result)}
@@ -657,6 +682,123 @@ export function ResultsView({
         </section>
       </motion.div>
 
+      {/* Most Suitable Live Jobs & Internships For Your Current Skills (Multi-Portal + IG) */}
+      {result.matching_jobs && result.matching_jobs.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.18, duration: 0.3 }}
+          className="glass-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5 text-cyan-400" aria-hidden="true" />
+                <h3 className="text-xl font-bold">Most Suitable Live Jobs &amp; Internships For You</h3>
+              </div>
+              <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+                Top live openings matching your current skills across Google Jobs, LinkedIn, Naukri.com, Internshala &amp; Instagram.
+              </p>
+            </div>
+            <span
+              className="tabular-nums rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{ borderColor: "var(--border)", color: "var(--accent)" }}
+            >
+              Top {result.matching_jobs.length} matched
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {result.matching_jobs.map((job) => {
+              const badge = getJobSourceStyle(job.source);
+              return (
+                <article
+                  key={`match-${job.job_id}`}
+                  className="flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors hover:border-cyan-400/60"
+                  style={{ background: "var(--elevated)", borderColor: "var(--border)" }}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h4 className="text-sm font-bold leading-snug">{job.title}</h4>
+                      <span
+                        className="tabular-nums shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                        style={{
+                          background: job.job_match_percent >= 70 ? "rgba(52, 211, 153, 0.18)" : "rgba(34, 211, 238, 0.16)",
+                          color: job.job_match_percent >= 70 ? "var(--success)" : "var(--accent)",
+                        }}
+                      >
+                        {job.job_match_percent}% match
+                      </span>
+                    </div>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs" style={{ color: "var(--muted)" }}>
+                      <span>{job.company}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3 w-3" aria-hidden="true" />
+                        {job.location || result.city}
+                      </span>
+                      <span
+                        className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}
+                      >
+                        {badge.label}
+                      </span>
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {job.salary_text && (
+                        <span
+                          className="tabular-nums inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          style={{ background: "rgba(52, 211, 153, 0.16)", color: "var(--success)" }}
+                        >
+                          <IndianRupee className="h-2.5 w-2.5" aria-hidden="true" />
+                          {job.salary_text}
+                        </span>
+                      )}
+                      {job.matched_skills.slice(0, 4).map((sk) => (
+                        <span
+                          key={`rm-${job.job_id}-${sk}`}
+                          className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                          style={{ background: "rgba(52, 211, 153, 0.14)", color: "var(--success)" }}
+                        >
+                          ✓ {sk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: "var(--border)" }}>
+                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                      {job.missing_skills.length > 0 ? `+ learn ${job.missing_skills.slice(0, 2).join(", ")}` : "Ready to apply"}
+                    </span>
+                    {job.apply_link && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openGuidedApply({
+                            job_id: job.job_id,
+                            title: job.title,
+                            company: job.company,
+                            location: job.location || result.city,
+                            apply_link: job.apply_link,
+                            salary_text: job.salary_text,
+                            match_percent: job.job_match_percent,
+                            matched_skills: job.matched_skills,
+                            missing_skills: job.missing_skills,
+                          })
+                        }
+                        className="no-print btn-primary inline-flex min-h-[30px] items-center gap-1 px-2.5 py-1 text-[11px] font-semibold"
+                      >
+                        <span>Confirm &amp; Apply</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </motion.section>
+      )}
+
       {/* Feature 6: Jobs Unlocked After Learning Top Missing Skills */}
       {result.unlock_opportunities && result.unlock_opportunities.length > 0 && (
         <motion.section
@@ -760,7 +902,17 @@ export function ResultsView({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: "var(--border)" }}>
                   <span className="text-[11px]" style={{ color: "var(--muted)" }}>
-                    {opp.source === "linkedin" ? "LinkedIn" : "Google Jobs"}
+                    {opp.source === "linkedin"
+                      ? "LinkedIn"
+                      : opp.source === "naukri"
+                        ? "Naukri.com"
+                        : opp.source === "internshala"
+                          ? "Internshala"
+                          : opp.source === "instagram"
+                            ? "Instagram Career"
+                            : opp.source === "web_scrape"
+                              ? "Web (.com)"
+                              : "Google Jobs"}
                   </span>
                   {opp.apply_link && (
                     <button

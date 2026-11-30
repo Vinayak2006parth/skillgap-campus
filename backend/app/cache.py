@@ -93,12 +93,103 @@ def init_db() -> None:
                 tpo_email TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS tpo_workshops (
+                id TEXT PRIMARY KEY,
+                college_code TEXT NOT NULL,
+                title TEXT NOT NULL,
+                target_skill TEXT NOT NULL,
+                branch TEXT NOT NULL DEFAULT 'ALL',
+                scheduled_date TEXT NOT NULL DEFAULT '',
+                duration TEXT NOT NULL DEFAULT '2-Day Weekend Lab (12 hrs)',
+                venue TEXT NOT NULL DEFAULT 'Main Auditorium / Online Meet',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS auto_apply_queue (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                job_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                company TEXT NOT NULL,
+                location TEXT NOT NULL DEFAULT '',
+                apply_link TEXT DEFAULT NULL,
+                salary_text TEXT DEFAULT NULL,
+                source TEXT NOT NULL DEFAULT 'google_jobs',
+                match_percent REAL NOT NULL DEFAULT 0.0,
+                matched_skills_json TEXT NOT NULL DEFAULT '[]',
+                missing_skills_json TEXT NOT NULL DEFAULT '[]',
+                prefilled_form_json TEXT NOT NULL DEFAULT '{}',
+                pitch_text TEXT NOT NULL DEFAULT '',
+                llm_mode TEXT NOT NULL DEFAULT 'smart_template',
+                status TEXT NOT NULL DEFAULT 'pending_approval',
+                dispatch_note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(user_id, job_id)
+            );
             """
         )
-        # Lightweight migration for existing databases adding optional college_code on students
+        # Lightweight migration for existing databases adding optional college_code, student_name, email, department, course, backlogs on students
         cols = [r[1] for r in conn.execute("PRAGMA table_info(students)").fetchall()]
-        if "college_code" not in cols:
-            conn.execute("ALTER TABLE students ADD COLUMN college_code TEXT DEFAULT NULL")
+        for col_name, col_def in (
+            ("college_code", "TEXT DEFAULT NULL"),
+            ("student_name", "TEXT DEFAULT NULL"),
+            ("email", "TEXT DEFAULT NULL"),
+            ("department", "TEXT DEFAULT ''"),
+            ("course", "TEXT DEFAULT 'B.Tech'"),
+            ("backlogs", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if col_name not in cols:
+                conn.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
+
+        prof_cols = [r[1] for r in conn.execute("PRAGMA table_info(user_profiles)").fetchall()]
+        for col_name, col_def in (
+            ("spreadsheet_id", "TEXT DEFAULT NULL"),
+            ("spreadsheet_url", "TEXT DEFAULT NULL"),
+            ("sheet_webhook_url", "TEXT DEFAULT NULL"),
+            ("last_sheet_sync", "TEXT DEFAULT NULL"),
+            ("phone", "TEXT DEFAULT ''"),
+            ("linkedin_url", "TEXT DEFAULT ''"),
+            ("github_url", "TEXT DEFAULT ''"),
+            ("portfolio_url", "TEXT DEFAULT ''"),
+            ("cgpa", "TEXT DEFAULT ''"),
+            ("grad_year", "TEXT DEFAULT ''"),
+            ("resume_summary", "TEXT DEFAULT ''"),
+            ("auto_watch_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_watch_run", "TEXT DEFAULT NULL"),
+            ("department", "TEXT DEFAULT ''"),
+            ("course", "TEXT DEFAULT 'B.Tech'"),
+            ("backlogs", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if col_name not in prof_cols:
+                conn.execute(f"ALTER TABLE user_profiles ADD COLUMN {col_name} {col_def}")
+
+        app_cols = [r[1] for r in conn.execute("PRAGMA table_info(applications)").fetchall()]
+        for col_name, col_def in (
+            ("posted_date", "TEXT DEFAULT NULL"),
+            ("job_type", "TEXT DEFAULT 'Full-Time'"),
+        ):
+            if col_name not in app_cols:
+                conn.execute(f"ALTER TABLE applications ADD COLUMN {col_name} {col_def}")
+
+        aq_cols = [r[1] for r in conn.execute("PRAGMA table_info(auto_apply_queue)").fetchall()]
+        for col_name, col_def in (
+            ("posted_date", "TEXT DEFAULT NULL"),
+            ("job_type", "TEXT DEFAULT 'Full-Time'"),
+        ):
+            if col_name not in aq_cols:
+                conn.execute(f"ALTER TABLE auto_apply_queue ADD COLUMN {col_name} {col_def}")
+
+        tpo_cols = [r[1] for r in conn.execute("PRAGMA table_info(tpo_colleges)").fetchall()]
+        for col_name, col_def in (
+            ("spreadsheet_id", "TEXT DEFAULT NULL"),
+            ("spreadsheet_url", "TEXT DEFAULT NULL"),
+            ("sheet_webhook_url", "TEXT DEFAULT NULL"),
+            ("last_sheet_sync", "TEXT DEFAULT NULL"),
+        ):
+            if col_name not in tpo_cols:
+                conn.execute(f"ALTER TABLE tpo_colleges ADD COLUMN {col_name} {col_def}")
 
 
 def make_query_key(role: str, city: str, day: Optional[str] = None) -> str:

@@ -1,16 +1,28 @@
 import type {
   AnalyzeResponse,
   ApplicationRecord,
+  ApproveAutoApplyResponse,
   AuthConfigResponse,
+  AutomationStatusResponse,
+  AutomationVaultRequest,
   CampusReportResponse,
+  CareerScanResponse,
+  ChatHistoryMessage,
+  ChatResponse,
   InternshipsResponse,
   RecommendRolesResponse,
   ResumeParseResponse,
   RoadmapResponse,
+  RoadmapWeek,
   RolesMetadata,
+  SheetPreviewResponse,
+  SheetSyncResponse,
   SmartAlertsResponse,
   SurveyResponse,
   TpoRegisterResponse,
+  TpoWorkshopItem,
+  TpoWorkspaceResponse,
+  UnlockedJobOpportunity,
   UserProfileResponse,
   VideosResponse,
 } from "./types";
@@ -58,6 +70,7 @@ export function analyzeStudent(payload: {
   skills: string[];
   force_refresh?: boolean;
   remote_only?: boolean;
+  user_id?: string | null;
 }): Promise<AnalyzeResponse> {
   return requestJSON<AnalyzeResponse>("/analyze", {
     method: "POST",
@@ -99,6 +112,7 @@ export function fetchCampusReport(params: {
 export function submitConsentedSurvey(payload: {
   branch: string;
   target_role: string;
+  city?: string;
   skills: string[];
   consent: boolean;
   college_code?: string | null;
@@ -226,6 +240,207 @@ export function evaluateSmartAlerts(payload: {
   simulate_inactive?: boolean;
 }): Promise<SmartAlertsResponse> {
   return requestJSON<SmartAlertsResponse>("/alerts/evaluate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function sendCareerChat(payload: {
+  user_id?: string | null;
+  message: string;
+  history: ChatHistoryMessage[];
+  role: string;
+  city: string;
+  branch: string;
+  skills: string[];
+  match_score: number;
+  missing_skills: string[];
+  covered_skills: string[];
+  use_scrapingdog_chatgpt?: boolean;
+}): Promise<ChatResponse> {
+  return requestJSON<ChatResponse>("/chat", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface SheetSyncPayload {
+  user_id: string;
+  user_role: "student" | "tpo";
+  college_code?: string | null;
+  role: string;
+  city: string;
+  branch: string;
+  skills: string[];
+  match_score: number;
+  post_skill_match_score?: number | null;
+  covered_skills: string[];
+  missing_skills: string[];
+  median_pay?: string | null;
+  unlock_opportunities: UnlockedJobOpportunity[];
+  roadmap_weeks: RoadmapWeek[];
+  google_access_token?: string | null;
+  webhook_url?: string | null;
+  sheet_title?: string | null;
+}
+
+export function previewGoogleSheets(payload: SheetSyncPayload): Promise<SheetPreviewResponse> {
+  return requestJSON<SheetPreviewResponse>("/sheets/preview", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function syncGoogleSheets(payload: SheetSyncPayload): Promise<SheetSyncResponse> {
+  return requestJSON<SheetSyncResponse>("/sheets/sync", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchTpoWorkspace(params: {
+  college_code: string;
+  branch: string;
+  role: string;
+  city: string;
+}): Promise<TpoWorkspaceResponse> {
+  const qs = new URLSearchParams({
+    college_code: params.college_code,
+    branch: params.branch,
+    role: params.role,
+    city: params.city,
+  });
+  return requestJSON<TpoWorkspaceResponse>(`/tpo/workspace?${qs.toString()}`);
+}
+
+export function seedTpoDemoBatch(payload: {
+  college_code: string;
+  role: string;
+}): Promise<{ status: string; inserted: number }> {
+  return requestJSON<{ status: string; inserted: number }>("/tpo/seed-demo", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function addTpoStudentsBulk(payload: {
+  college_code: string;
+  students: {
+    name: string;
+    email?: string;
+    branch: string;
+    course?: string;
+    department?: string;
+    backlogs?: number;
+    target_role: string;
+    skills: string[];
+  }[];
+}): Promise<{ status: string; inserted: number }> {
+  return requestJSON<{ status: string; inserted: number }>("/tpo/students", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchTpoWorkshops(collegeCode: string): Promise<TpoWorkshopItem[]> {
+  return requestJSON<TpoWorkshopItem[]>(
+    `/tpo/workshops?college_code=${encodeURIComponent(collegeCode)}`
+  );
+}
+
+export function scheduleTpoWorkshop(payload: {
+  college_code: string;
+  title: string;
+  target_skill: string;
+  branch: string;
+  scheduled_date?: string;
+  duration?: string;
+  venue?: string;
+}): Promise<TpoWorkshopItem> {
+  return requestJSON<TpoWorkshopItem>("/tpo/workshops", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTpoWorkshop(workshopId: string, collegeCode: string): Promise<{ deleted: boolean }> {
+  return requestJSON<{ deleted: boolean }>(
+    `/tpo/workshops/${encodeURIComponent(workshopId)}?college_code=${encodeURIComponent(collegeCode)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function linkStudentCollege(payload: {
+  user_id: string;
+  college_code: string | null;
+}): Promise<{ status: string; college_code: string | null }> {
+  return requestJSON<{ status: string; college_code: string | null }>("/student/college-link", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function scanCareerSource(payload: {
+  mode: "auto" | "instagram" | "instagram_search" | "web_url";
+  target: string;
+  role_hint?: string;
+  city_hint?: string;
+  skills: string[];
+  dynamic_render?: boolean;
+  force_refresh?: boolean;
+}): Promise<CareerScanResponse> {
+  return requestJSON<CareerScanResponse>("/scan-career-source", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function saveAutomationVault(
+  payload: AutomationVaultRequest
+): Promise<UserProfileResponse> {
+  return requestJSON<UserProfileResponse>("/automation/vault", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAutomationStatus(params: {
+  userId: string;
+  role?: string;
+  city?: string;
+}): Promise<AutomationStatusResponse> {
+  const qs = new URLSearchParams({
+    user_id: params.userId,
+  });
+  if (params.role) qs.set("role", params.role);
+  if (params.city) qs.set("city", params.city);
+  return requestJSON<AutomationStatusResponse>(`/automation/status?${qs.toString()}`);
+}
+
+export function scanAutomationNow(params: {
+  userId: string;
+  role?: string;
+  city?: string;
+  forceRefresh?: boolean;
+}): Promise<AutomationStatusResponse> {
+  const qs = new URLSearchParams({
+    user_id: params.userId,
+    force_refresh: params.forceRefresh ? "true" : "false",
+  });
+  if (params.role) qs.set("role", params.role);
+  if (params.city) qs.set("city", params.city);
+  return requestJSON<AutomationStatusResponse>(`/automation/scan-now?${qs.toString()}`, {
+    method: "POST",
+  });
+}
+
+export function approveAutoApply(payload: {
+  user_id: string;
+  queue_id: string;
+  action: "approve" | "dismiss";
+  edited_pitch?: string;
+}): Promise<ApproveAutoApplyResponse> {
+  return requestJSON<ApproveAutoApplyResponse>("/automation/approve", {
     method: "POST",
     body: JSON.stringify(payload),
   });

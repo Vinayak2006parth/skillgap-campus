@@ -4,12 +4,16 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import {
   evaluateSmartAlerts,
   fetchAuthConfig,
+  fetchAutomationStatus,
   fetchUserApplications,
+  linkStudentCollege,
+  scanAutomationNow,
   syncAuthSession,
 } from "./api";
 import type {
   ApplicationRecord,
   AuthConfigResponse,
+  AutomationStatusResponse,
   GuidedApplyTarget,
   SmartAlertsResponse,
   UserProfileResponse,
@@ -39,6 +43,20 @@ interface AuthContextValue {
   applyTarget: GuidedApplyTarget | null;
   desktopPerm: NotificationPermission | "unsupported";
   desktopAlertsEnabled: boolean;
+  inviteCollegeCode: string | null;
+  automationStatus: AutomationStatusResponse | null;
+  automationModalOpen: boolean;
+  automationTab: "queue" | "vault";
+  resumeExcerpt: string;
+  setResumeExcerpt: (text: string) => void;
+  updateUserProfile: (profile: UserProfileResponse) => void;
+  openAutomationModal: (tab?: "queue" | "vault") => void;
+  closeAutomationModal: () => void;
+  refreshAutomation: (params?: {
+    role?: string;
+    city?: string;
+    forceScan?: boolean;
+  }) => Promise<AutomationStatusResponse | null>;
   openAuthModal: (tab?: "student" | "tpo", reason?: string) => void;
   closeAuthModal: () => void;
   setAuthModalTab: (tab: "student" | "tpo") => void;
@@ -46,11 +64,12 @@ interface AuthContextValue {
   signIn: (params: SignInParams) => Promise<UserProfileResponse>;
   signInWithGoogleSupabase: (tab: "student" | "tpo", collegeCode?: string) => void;
   signOut: () => void;
+  updateCollegeLink: (collegeCode: string | null) => Promise<string | null>;
   openGuidedApply: (job: GuidedApplyTarget) => void;
   closeGuidedApply: () => void;
   addLoggedApplication: (app: ApplicationRecord) => void;
   enableDesktopAlerts: () => Promise<boolean>;
-  sendDesktopAlert: (title: string, body: string) => void;
+  sendDesktopAlert: (title: string, body: string, onClick?: () => void) => void;
   refreshAlerts: (params: {
     role: string;
     city: string;
@@ -76,12 +95,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [applyTarget, setApplyTarget] = useState<GuidedApplyTarget | null>(null);
   const [desktopPerm, setDesktopPerm] = useState<NotificationPermission | "unsupported">("default");
   const [desktopAlertsEnabled, setDesktopAlertsEnabled] = useState(false);
+  const [inviteCollegeCode, setInviteCollegeCode] = useState<string | null>(null);
+  const [automationStatus, setAutomationStatus] = useState<AutomationStatusResponse | null>(null);
+  const [automationModalOpen, setAutomationModalOpen] = useState(false);
+  const [automationTab, setAutomationTab] = useState<"queue" | "vault">("queue");
+  const [resumeExcerpt, setResumeExcerpt] = useState("");
 
   const pendingActionRef = useRef<(() => void) | null>(null);
+  const notifiedQueueIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
       if (typeof window !== "undefined") {
+        const searchParams = new URLSearchParams(window.location.search);
+        const urlCollege = searchParams.get("college");
+        if (urlCollege && urlCollege.trim()) {
+          setInviteCollegeCode(urlCollege.trim().toUpperCase());
+        }
         if ("Notification" in window) {
           setDesktopPerm(Notification.permission);
           try {
@@ -230,12 +260,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(() => {
     setUser(null);
     setApplications([]);
+    setAutomationStatus(null);
+    notifiedQueueIdsRef.current.clear();
     pendingActionRef.current = null;
     try {
       localStorage.removeItem(USER_STORAGE_KEY);
     } catch {
       // ignore
     }
+  }, []);
+
+  const updateUserProfile = useCallback((profile: UserProfileResponse) => {
+    setUser(profile);
+    try {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const openAutomationModal = useCallback(
+    (tab: "queue" | "vault" = "queue") => {
+      requireAuth(
+        "Sign in once to set up your Resume Vault & OK/Allow Auto-Apply Watcher",
+        () => {
+          setAutomationTab(tab);
+          setAutomationModalOpen(true);
+        },
+        "student"
+      );
+    },
+    [requireAuth]
+  );
+
+  const closeAutomationModal = useCallback(() => {
+    setAutomationModalOpen(false);
   }, []);
 
   const openGuidedApply = useCallback(
@@ -258,17 +317,91 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendDesktopAlert = useCallback(
-    (title: string, body: string) => {
+    (title: string, body: string, onClick?: () => void) => {
       if (typeof window === "undefined" || !("Notification" in window)) return;
       if (!desktopAlertsEnabled || Notification.permission !== "granted") return;
       try {
-        new Notification(title, { body, tag: "skillgap-campus-alert" });
+        const n = new Notification(title, {
+          body,
+          tag: "skillgap-campus-alert",
+        });
+        n.onclick = () => {
+          window.focus();
+          if (onClick) {
+            onClick();
+          } else {
+            setAutomationTab("queue");
+            setAutomationModalOpen(true);
+          }
+          n.close();
+        };
       } catch {
         // ignore notification errors on restricted environments
       }
     },
     [desktopAlertsEnabled]
   );
+
+  const refreshAutomation = useCallback(
+    async (params?: {
+      role?: string;
+      city?: string;
+      forceScan?: boolean;
+    }): Promise<AutomationStatusResponse | null> => {
+      if (!user?.user_id) return null;
+      try {
+        const res = params?.forceScan
+          ? await scanAutomationNow({
+              userId: user.user_id,
+              role: params?.role || user.target_role,
+              city: params?.city || user.city,
+              forceRefresh: true,
+            })
+          : await fetchAutomationStatus({
+              userId: user.user_id,
+              role: params?.role || user.target_role,
+              city: params?.city || user.city,
+            });
+        setAutomationStatus(res);
+
+        const freshPending = res.queued_jobs.filter(
+          (j) => j.status === "pending_approval" && !notifiedQueueIdsRef.current.has(j.id)
+        );
+        if (freshPending.length > 0 && desktopAlertsEnabled) {
+          freshPending.forEach((j) => notifiedQueueIdsRef.current.add(j.id));
+          const top = freshPending[0];
+          sendDesktopAlert(
+            `Form Pre-Filled: ${top.title} (${Math.round(top.match_percent)}% match)`,
+            `${top.company} — Click here and press "OK / Allow" to auto-submit & track.`,
+            () => {
+              setAutomationTab("queue");
+              setAutomationModalOpen(true);
+            }
+          );
+        }
+        return res;
+      } catch {
+        return null;
+      }
+    },
+    [user, desktopAlertsEnabled, sendDesktopAlert]
+  );
+
+  useEffect(() => {
+    if (!user?.user_id || user.role !== "student") return;
+    let active = true;
+    const runFetch = () => {
+      if (!active) return;
+      void refreshAutomation({ forceScan: Boolean(user.auto_watch_enabled) });
+    };
+    const initTimer = setTimeout(runFetch, 900);
+    const intervalId = user.auto_watch_enabled ? setInterval(runFetch, 5 * 60 * 1000) : null;
+    return () => {
+      active = false;
+      clearTimeout(initTimer);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [user?.user_id, user?.role, user?.auto_watch_enabled, refreshAutomation]);
 
   const enableDesktopAlerts = useCallback(async (): Promise<boolean> => {
     if (typeof window === "undefined" || !("Notification" in window)) {
@@ -337,6 +470,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, desktopAlertsEnabled, sendDesktopAlert]
   );
 
+  const updateCollegeLink = useCallback(
+    async (collegeCode: string | null): Promise<string | null> => {
+      if (!user) return null;
+      const clean = collegeCode?.trim() ? collegeCode.trim().toUpperCase() : null;
+      const res = await linkStudentCollege({ user_id: user.user_id, college_code: clean });
+      const nextUser: UserProfileResponse = {
+        ...user,
+        college_code: res.college_code,
+      };
+      setUser(nextUser);
+      try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+      } catch {
+        // ignore storage errors
+      }
+      return res.college_code;
+    },
+    [user]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -350,6 +503,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         applyTarget,
         desktopPerm,
         desktopAlertsEnabled,
+        inviteCollegeCode,
+        automationStatus,
+        automationModalOpen,
+        automationTab,
+        resumeExcerpt,
+        setResumeExcerpt,
+        updateUserProfile,
+        openAutomationModal,
+        closeAutomationModal,
+        refreshAutomation,
         openAuthModal,
         closeAuthModal,
         setAuthModalTab,
@@ -357,6 +520,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signIn,
         signInWithGoogleSupabase,
         signOut,
+        updateCollegeLink,
         openGuidedApply,
         closeGuidedApply,
         addLoggedApplication,

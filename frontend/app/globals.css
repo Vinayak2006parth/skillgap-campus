@@ -136,9 +136,34 @@ h4 {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.input-base {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--text);
+  padding: 8px 12px;
+  transition: border-color 150ms var(--ease-out-expo), box-shadow 150ms var(--ease-out-expo);
+}
+
+.input-base:focus {
+  border-color: var(--primary);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Skeleton shimmer */
@@ -648,6 +673,81 @@ dialog.bottom-sheet::backdrop {
     dialog.evidence-drawer[open] {
       animation: drawer-slide-right 250ms var(--ease-out-expo) forwards;
     }
+  }
+
+  @keyframes robot-float {
+    0%,
+    100% {
+      transform: translateY(0px);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes robot-blink {
+    0%,
+    44%,
+    48%,
+    92%,
+    96%,
+    100% {
+      transform: scaleY(1);
+    }
+    46%,
+    94% {
+      transform: scaleY(0.1);
+    }
+  }
+
+  @keyframes robot-wave {
+    0%,
+    60%,
+    100% {
+      transform: rotate(0deg);
+    }
+    68%,
+    80% {
+      transform: rotate(-22deg);
+    }
+    74%,
+    86% {
+      transform: rotate(10deg);
+    }
+  }
+
+  @keyframes robot-shadow {
+    0%,
+    100% {
+      transform: scaleX(1);
+      opacity: 0.45;
+    }
+    50% {
+      transform: scaleX(0.78);
+      opacity: 0.25;
+    }
+  }
+
+  .robot-float {
+    animation: robot-float 3.2s ease-in-out infinite;
+  }
+
+  .robot-eye {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: robot-blink 5.2s ease-in-out infinite;
+  }
+
+  .robot-wave-arm {
+    transform-box: fill-box;
+    transform-origin: 85% 20%;
+    animation: robot-wave 4.2s ease-in-out infinite;
+  }
+
+  .robot-shadow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: robot-shadow 3.2s ease-in-out infinite;
   }
 }
 

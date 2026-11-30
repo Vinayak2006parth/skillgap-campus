@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, List, Optional, Tuple
@@ -11,11 +12,20 @@ from app.models import (
     AnalyzeResponse,
     ApplicationRecord,
     ApplyRequest,
+    ApproveAutoApplyRequest,
+    ApproveAutoApplyResponse,
     AuthConfigResponse,
     AuthSessionRequest,
+    AutomationStatusResponse,
+    AutomationVaultRequest,
     CampusReportResponse,
+    CareerScanRequest,
+    CareerScanResponse,
+    ChatRequest,
+    ChatResponse,
     InternshipsRequest,
     InternshipsResponse,
+    LinkCollegeRequest,
     NormalizedPosting,
     RecommendRolesRequest,
     RecommendRolesResponse,
@@ -23,13 +33,22 @@ from app.models import (
     ResumeParseResponse,
     RoadmapRequest,
     RoadmapResponse,
+    SheetPreviewRequest,
+    SheetPreviewResponse,
+    SheetSyncRequest,
+    SheetSyncResponse,
     SkillDemandItem,
     SmartAlertsRequest,
     SmartAlertsResponse,
     SurveyRequest,
     SurveyResponse,
+    TpoBulkAddStudentsRequest,
     TpoRegisterRequest,
     TpoRegisterResponse,
+    TpoScheduleWorkshopRequest,
+    TpoSeedRequest,
+    TpoWorkshopItem,
+    TpoWorkspaceResponse,
     UserProfileResponse,
     VideosRequest,
     VideosResponse,
@@ -42,11 +61,26 @@ from app.services.auth_alerts import (
     upsert_user_profile,
     verify_supabase_token,
 )
-from app.services.campus import (
-    build_campus_report,
-    ensure_sample_students_seeded,
-    save_consented_survey,
+from app.services.auto_apply import (
+    approve_or_dismiss_queued_application,
+    background_auto_watch_loop,
+    run_automation_watch_for_user,
+    save_automation_vault,
 )
+from app.services.campus import (
+    add_tpo_students,
+    build_campus_report,
+    delete_tpo_workshop,
+    ensure_sample_students_seeded,
+    get_tpo_workspace,
+    list_tpo_workshops,
+    save_consented_survey,
+    schedule_tpo_workshop,
+    seed_tpo_demo_cohort,
+    update_student_college_link,
+)
+from app.services.career_scraper import scan_custom_career_source
+from app.services.chatbot import handle_career_chat
 from app.services.internships import build_internships_hub
 from app.services.jobs import fetch_postings_for_role
 from app.services.llm import extract_skills_for_postings
@@ -59,7 +93,13 @@ from app.services.scoring import (
     compute_skill_demand,
     extract_hiring_companies,
 )
-from app.services.skills import extract_skills_from_resume_bytes, normalize_skill_list
+from app.services.sheets import (
+    auto_sync_student_sheet_if_connected,
+    auto_sync_tpo_sheet_for_college,
+    get_sheet_preview,
+    sync_sheets_for_user,
+)
+from app.services.skills import extract_resume_details_from_bytes, normalize_skill_list
 from app.services.videos import fetch_videos_for_skills
 
 
@@ -67,7 +107,15 @@ from app.services.videos import fetch_videos_for_skills
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
     ensure_sample_students_seeded()
-    yield
+    watch_task = asyncio.create_task(background_auto_watch_loop())
+    try:
+        yield
+    finally:
+        watch_task.cancel()
+        try:
+            await watch_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -167,11 +215,37 @@ async def analyze_student(req: AnalyzeRequest) -> AnalyzeResponse:
     norm_student = normalize_skill_list(req.skills)
     score, covered, missing = compute_match_and_gaps(top_skills, norm_student)
     extractions, _, _ = await extract_skills_for_postings(postings)
+    matched_jobs = find_matching_jobs_for_postings(postings, extractions, norm_student, limit=8)
     unlock_targets, post_score, unlock_opps = compute_post_skill_unlocks(
         postings, extractions, top_skills, norm_student, limit=8
     )
     gj_count = sum(1 for p in postings if p.source == "google_jobs")
     li_count = sum(1 for p in postings if p.source == "linkedin")
+    scraped_count = sum(1 for p in postings if p.source in ("naukri", "internshala", "web_scrape"))
+    ig_count = sum(1 for p in postings if p.source == "instagram")
+    comp_summary = compute_compensation_summary(postings)
+
+    if req.user_id:
+        median_pay = None
+        if comp_summary and comp_summary.annual_median_lpa:
+            median_pay = f"Median ₹{comp_summary.annual_median_lpa}L/yr"
+        elif comp_summary and comp_summary.monthly_median_inr:
+            median_pay = f"Median ₹{round(comp_summary.monthly_median_inr / 1000)}K/mo"
+        asyncio.create_task(
+            auto_sync_student_sheet_if_connected(
+                user_id=req.user_id,
+                role=req.role,
+                city=req.city,
+                branch=req.branch,
+                skills=norm_student,
+                match_score=score,
+                post_skill_match_score=post_score,
+                covered_skills=covered,
+                missing_skills=[m.skill for m in missing],
+                median_pay=median_pay,
+                unlock_opportunities=unlock_opps,
+            )
+        )
 
     return AnalyzeResponse(
         role=req.role,
@@ -186,9 +260,12 @@ async def analyze_student(req: AnalyzeRequest) -> AnalyzeResponse:
         missing_skills=missing,
         top_skills=top_skills[:15],
         hiring_companies=extract_hiring_companies(postings),
-        compensation=compute_compensation_summary(postings),
+        compensation=comp_summary,
         google_jobs_count=gj_count,
         linkedin_jobs_count=li_count,
+        scraped_jobs_count=scraped_count,
+        instagram_jobs_count=ig_count,
+        matching_jobs=matched_jobs,
         unlocked_target_skills=unlock_targets,
         post_skill_match_score=post_score,
         unlock_opportunities=unlock_opps,
@@ -235,17 +312,29 @@ async def submit_survey(req: SurveyRequest) -> SurveyResponse:
         )
     top_skills: Optional[List[SkillDemandItem]] = None
     try:
-        _, top_skills, _, _ = await _get_role_market_snapshot(role=req.target_role, city="Jaipur")
+        _, top_skills, _, _ = await _get_role_market_snapshot(role=req.target_role, city=req.city or "Jaipur")
     except Exception:
         top_skills = None
 
-    return save_consented_survey(
+    saved = save_consented_survey(
         branch=req.branch,
         target_role=req.target_role,
         skills=req.skills,
         top_skills=top_skills,
         college_code=req.college_code,
+        course=req.course,
+        department=req.department,
+        backlogs=req.backlogs,
     )
+    if req.college_code:
+        asyncio.create_task(
+            auto_sync_tpo_sheet_for_college(
+                college_code=req.college_code,
+                role=req.target_role,
+                city=req.city or "Jaipur",
+            )
+        )
+    return saved
 
 
 @app.post("/extract-resume-skills", response_model=ResumeParseResponse)
@@ -259,7 +348,7 @@ async def extract_resume_skills(req: ResumeParseRequest) -> ResumeParseResponse:
         raise HTTPException(status_code=413, detail="Resume file must be 5 MB or smaller.")
 
     try:
-        detected, char_count = extract_skills_from_resume_bytes(req.filename, raw_bytes)
+        detected, char_count, excerpt = extract_resume_details_from_bytes(req.filename, raw_bytes)
     except Exception as exc:
         raise HTTPException(
             status_code=400,
@@ -270,6 +359,7 @@ async def extract_resume_skills(req: ResumeParseRequest) -> ResumeParseResponse:
         filename=req.filename,
         detected_skills=detected,
         extracted_chars=char_count,
+        resume_summary=excerpt,
     )
 
 
@@ -354,8 +444,12 @@ async def get_skill_videos(req: VideosRequest) -> VideosResponse:
 
 
 @app.post("/apply", response_model=ApplicationRecord)
-def apply_to_job(req: ApplyRequest) -> ApplicationRecord:
-    return record_guided_application(req)
+async def apply_to_job(req: ApplyRequest) -> ApplicationRecord:
+    rec = record_guided_application(req)
+    asyncio.create_task(auto_sync_student_sheet_if_connected(user_id=req.user_id, branch=req.branch))
+    if rec.college_code:
+        asyncio.create_task(auto_sync_tpo_sheet_for_college(college_code=rec.college_code))
+    return rec
 
 
 @app.get("/applications", response_model=List[ApplicationRecord])
@@ -394,3 +488,152 @@ async def evaluate_alerts_endpoint(req: SmartAlertsRequest) -> SmartAlertsRespon
         ]
 
     return evaluate_smart_alerts(req, eligible_jobs=eligible_jobs, trending_missing=trending_missing)
+
+
+# --- Phase 3 Endpoints: Scoped Career Chatbot & Google Sheets Auto-Sync ---
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def career_chat(req: ChatRequest) -> ChatResponse:
+    return await handle_career_chat(req)
+
+
+@app.post("/sheets/preview", response_model=SheetPreviewResponse)
+def sheets_preview(req: SheetPreviewRequest) -> SheetPreviewResponse:
+    return get_sheet_preview(req)
+
+
+@app.post("/sheets/sync", response_model=SheetSyncResponse)
+async def sheets_sync(req: SheetSyncRequest) -> SheetSyncResponse:
+    return await sync_sheets_for_user(req)
+
+
+# --- TPO Command Center & Affiliated Campus Collaboration Endpoints ---
+
+
+@app.get("/tpo/workspace", response_model=TpoWorkspaceResponse)
+async def tpo_workspace(
+    college_code: str = Query(..., min_length=3),
+    branch: str = Query(default="ALL"),
+    role: str = Query(default="Web Developer"),
+    city: str = Query(default="Jaipur"),
+) -> TpoWorkspaceResponse:
+    _, top_skills, _, _ = await _get_role_market_snapshot(role=role, city=city)
+    return get_tpo_workspace(
+        college_code=college_code,
+        role=role,
+        city=city,
+        branch=branch,
+        top_skills=top_skills,
+    )
+
+
+@app.post("/tpo/students")
+async def tpo_add_students(req: TpoBulkAddStudentsRequest) -> dict:
+    if not req.students:
+        raise HTTPException(status_code=400, detail="Provide at least one student to add.")
+    inserted = add_tpo_students(req.college_code, req.students)
+    asyncio.create_task(auto_sync_tpo_sheet_for_college(college_code=req.college_code))
+    return {"status": "ok", "inserted": inserted}
+
+
+@app.post("/tpo/seed-demo")
+async def tpo_seed_demo(req: TpoSeedRequest) -> dict:
+    inserted = seed_tpo_demo_cohort(req.college_code, role=req.role)
+    asyncio.create_task(auto_sync_tpo_sheet_for_college(college_code=req.college_code, role=req.role))
+    return {"status": "ok", "inserted": inserted}
+
+
+@app.get("/tpo/workshops", response_model=List[TpoWorkshopItem])
+def tpo_get_workshops(college_code: str = Query(..., min_length=3)) -> List[TpoWorkshopItem]:
+    return list_tpo_workshops(college_code)
+
+
+@app.post("/tpo/workshops", response_model=TpoWorkshopItem)
+def tpo_create_workshop(req: TpoScheduleWorkshopRequest) -> TpoWorkshopItem:
+    return schedule_tpo_workshop(
+        college_code=req.college_code,
+        title=req.title,
+        target_skill=req.target_skill,
+        branch=req.branch,
+        scheduled_date=req.scheduled_date,
+        duration=req.duration,
+        venue=req.venue,
+    )
+
+
+@app.delete("/tpo/workshops/{workshop_id}")
+def tpo_remove_workshop(workshop_id: str, college_code: str = Query(..., min_length=3)) -> dict:
+    deleted = delete_tpo_workshop(workshop_id, college_code)
+    return {"deleted": deleted}
+
+
+@app.post("/student/college-link")
+async def student_college_link(req: LinkCollegeRequest) -> dict:
+    updated_code = update_student_college_link(req.user_id, req.college_code)
+    asyncio.create_task(auto_sync_student_sheet_if_connected(user_id=req.user_id))
+    if updated_code:
+        asyncio.create_task(auto_sync_tpo_sheet_for_college(college_code=updated_code))
+    return {"status": "ok", "college_code": updated_code}
+
+
+@app.post("/scan-career-source", response_model=CareerScanResponse)
+async def scan_career_source_endpoint(req: CareerScanRequest) -> CareerScanResponse:
+    return await scan_custom_career_source(req)
+
+
+# --- Auto-Apply Vault, AI Pre-Fill Queue & OK/Allow Approval Endpoints ---
+
+
+@app.post("/automation/vault", response_model=UserProfileResponse)
+async def automation_save_vault(req: AutomationVaultRequest) -> UserProfileResponse:
+    prof = save_automation_vault(req)
+    if not prof:
+        raise HTTPException(status_code=404, detail="User profile not found.")
+    asyncio.create_task(auto_sync_student_sheet_if_connected(user_id=prof.user_id))
+    if prof.college_code:
+        asyncio.create_task(
+            auto_sync_tpo_sheet_for_college(
+                college_code=prof.college_code,
+                role=prof.target_role,
+                city=prof.city,
+            )
+        )
+    return prof
+
+
+@app.get("/automation/status", response_model=AutomationStatusResponse)
+async def automation_get_status(
+    user_id: str = Query(..., min_length=2),
+    role: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+) -> AutomationStatusResponse:
+    return await run_automation_watch_for_user(
+        user_id=user_id,
+        role_override=role,
+        city_override=city,
+        force_refresh=False,
+    )
+
+
+@app.post("/automation/scan-now", response_model=AutomationStatusResponse)
+async def automation_scan_now(
+    user_id: str = Query(..., min_length=2),
+    role: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+    force_refresh: bool = Query(default=False),
+) -> AutomationStatusResponse:
+    return await run_automation_watch_for_user(
+        user_id=user_id,
+        role_override=role,
+        city_override=city,
+        force_refresh=force_refresh,
+    )
+
+
+@app.post("/automation/approve", response_model=ApproveAutoApplyResponse)
+async def automation_approve(req: ApproveAutoApplyRequest) -> ApproveAutoApplyResponse:
+    res = await approve_or_dismiss_queued_application(req)
+    if not res:
+        raise HTTPException(status_code=404, detail="Queued application not found.")
+    return res

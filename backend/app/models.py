@@ -31,7 +31,7 @@ class CompensationSummary(BaseModel):
 
 
 class NormalizedPosting(BaseModel):
-    """Unified job posting schema normalized across LinkedIn and Google Jobs."""
+    """Unified job posting schema normalized across Google Jobs, LinkedIn, Web Scraper (.com), and Instagram."""
 
     job_id: str
     title: str
@@ -39,7 +39,7 @@ class NormalizedPosting(BaseModel):
     location: str
     description: str
     apply_link: Optional[str] = None
-    source: Literal["linkedin", "google_jobs"]
+    source: Literal["linkedin", "google_jobs", "naukri", "internshala", "web_scrape", "instagram"]
     posted_date: Optional[str] = None
     experience_hint: Optional[str] = None
     salary_text: Optional[str] = None
@@ -115,6 +115,7 @@ class AnalyzeRequest(BaseModel):
     skills: List[str] = Field(default_factory=list)
     force_refresh: bool = False
     remote_only: bool = False
+    user_id: Optional[str] = None
 
 
 class CompanyLead(BaseModel):
@@ -163,6 +164,9 @@ class AnalyzeResponse(BaseModel):
     compensation: Optional[CompensationSummary] = None
     google_jobs_count: int = 0
     linkedin_jobs_count: int = 0
+    scraped_jobs_count: int = 0
+    instagram_jobs_count: int = 0
+    matching_jobs: List["RecommendedJobMatch"] = Field(default_factory=list)
     unlocked_target_skills: List[str] = Field(default_factory=list)
     post_skill_match_score: Optional[float] = None
     unlock_opportunities: List[UnlockedJobOpportunity] = Field(default_factory=list)
@@ -201,9 +205,13 @@ class RoadmapResponse(BaseModel):
 class SurveyRequest(BaseModel):
     branch: str = Field(..., min_length=2, max_length=40)
     target_role: str = Field(..., min_length=2, max_length=80)
+    city: str = "Jaipur"
     skills: List[str] = Field(default_factory=list)
     consent: bool = False
     college_code: Optional[str] = None
+    course: str = "B.Tech"
+    department: str = ""
+    backlogs: int = Field(default=0, ge=0, le=50)
 
 
 class SurveyResponse(BaseModel):
@@ -269,6 +277,7 @@ class ResumeParseResponse(BaseModel):
     filename: str
     detected_skills: List[str]
     extracted_chars: int
+    resume_summary: str = ""
 
 
 class RecommendedJobMatch(BaseModel):
@@ -293,6 +302,9 @@ class RecommendedJobMatch(BaseModel):
     deadline_days_left: Optional[int] = None
     is_closing_soon: bool = False
     priority_bucket: PriorityBucket = "other"
+
+
+AnalyzeResponse.model_rebuild()
 
 
 class RoleRecommendationItem(BaseModel):
@@ -427,6 +439,18 @@ class UserProfileResponse(BaseModel):
     branch: str
     skills: List[str] = Field(default_factory=list)
     desktop_alerts: bool = False
+    phone: str = ""
+    linkedin_url: str = ""
+    github_url: str = ""
+    portfolio_url: str = ""
+    cgpa: str = ""
+    grad_year: str = ""
+    resume_summary: str = ""
+    auto_watch_enabled: bool = False
+    last_watch_run: Optional[str] = None
+    course: str = "B.Tech"
+    department: str = ""
+    backlogs: int = 0
     days_inactive: int = 0
     is_inactive: bool = False
     auth_mode: Literal["supabase", "local"] = "local"
@@ -484,6 +508,8 @@ class ApplyRequest(BaseModel):
     match_percent: float = 0.0
     matched_skills: List[str] = Field(default_factory=list)
     missing_skills: List[str] = Field(default_factory=list)
+    posted_date: Optional[str] = None
+    job_type: str = ""
 
 
 class ApplicationRecord(BaseModel):
@@ -499,6 +525,8 @@ class ApplicationRecord(BaseModel):
     pitch_text: str
     status: str
     college_code: Optional[str] = None
+    posted_date: Optional[str] = None
+    job_type: str = "Full-Time"
     created_at: str
 
 
@@ -533,3 +561,346 @@ class SmartAlertsRequest(BaseModel):
 class SmartAlertsResponse(BaseModel):
     eligible_count: int = 0
     alerts: List[SmartAlertItem] = Field(default_factory=list)
+
+
+# --- Phase 3: Topic-Restricted Career Chatbot & Google Sheets Auto-Sync ---
+
+
+class ChatHistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    user_id: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=1200)
+    history: List[ChatHistoryMessage] = Field(default_factory=list)
+    role: str = "Web Developer"
+    city: str = "Jaipur"
+    branch: str = "CSE"
+    skills: List[str] = Field(default_factory=list)
+    match_score: float = 0.0
+    missing_skills: List[str] = Field(default_factory=list)
+    covered_skills: List[str] = Field(default_factory=list)
+    use_scrapingdog_chatgpt: bool = True
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    allowed: bool = True
+    engine_mode: Literal["openai", "gemini", "scrapingdog_chatgpt", "grounded_mentor", "guardrail"]
+    suggested_followups: List[str] = Field(default_factory=list)
+
+
+class SheetTabPayload(BaseModel):
+    tab_name: str
+    headers: List[str]
+    rows: List[List[str]]
+
+
+class SheetPreviewRequest(BaseModel):
+    user_id: str
+    user_role: Literal["student", "tpo"] = "student"
+    college_code: Optional[str] = None
+    role: str = "Web Developer"
+    city: str = "Jaipur"
+    branch: str = "CSE"
+    skills: List[str] = Field(default_factory=list)
+    match_score: float = 0.0
+    post_skill_match_score: Optional[float] = None
+    covered_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+    median_pay: Optional[str] = None
+    unlock_opportunities: List[UnlockedJobOpportunity] = Field(default_factory=list)
+    roadmap_weeks: List[RoadmapWeek] = Field(default_factory=list)
+
+
+class SheetPreviewResponse(BaseModel):
+    scope_label: str
+    college_code: Optional[str] = None
+    spreadsheet_id: Optional[str] = None
+    spreadsheet_url: Optional[str] = None
+    sheet_webhook_url: Optional[str] = None
+    last_sheet_sync: Optional[str] = None
+    google_client_id: Optional[str] = None
+    tabs: List[SheetTabPayload] = Field(default_factory=list)
+
+
+class SheetSyncRequest(SheetPreviewRequest):
+    google_access_token: Optional[str] = None
+    webhook_url: Optional[str] = None
+    sheet_title: Optional[str] = None
+
+
+class SheetSyncResponse(BaseModel):
+    status: Literal["synced", "saved_webhook", "needs_connection"]
+    mode: Literal["google_sheets_api", "apps_script_webhook", "local_only"]
+    message: str
+    spreadsheet_id: Optional[str] = None
+    spreadsheet_url: Optional[str] = None
+    tpo_synced: bool = False
+    updated_tabs: List[str] = Field(default_factory=list)
+    synced_at: str
+
+
+# --- TPO Command Center (Affiliated Student Roster, Applications & Workshops) ---
+
+
+class TpoStudentDetail(BaseModel):
+    student_id: str
+    name: str
+    email: str = ""
+    branch: str
+    course: str = "B.Tech"
+    department: str = ""
+    backlogs: int = 0
+    target_role: str
+    skills: List[str] = Field(default_factory=list)
+    match_score: float = 0.0
+    missing_skills: List[str] = Field(default_factory=list)
+    readiness_tier: Literal["ready", "close", "needs_training"]
+    applications_count: int = 0
+    created_at: str = ""
+
+
+class TpoApplicationDetail(BaseModel):
+    id: str
+    student_id: str
+    student_name: str
+    branch: str
+    title: str
+    company: str
+    location: str = ""
+    salary_text: Optional[str] = None
+    match_percent: float = 0.0
+    status: str = "applied"
+    apply_link: Optional[str] = None
+    posted_date: Optional[str] = None
+    job_type: str = "Full-Time"
+    created_at: str
+
+
+class TpoWorkshopItem(BaseModel):
+    id: str
+    college_code: str
+    title: str
+    target_skill: str
+    branch: str = "ALL"
+    scheduled_date: str = ""
+    duration: str = "2-Day Weekend Lab (12 hrs)"
+    venue: str = "Main Auditorium / Online Meet"
+    created_at: str
+
+
+class TpoWorkspaceResponse(BaseModel):
+    college_code: str
+    college_name: str
+    tpo_email: str = ""
+    role: str
+    city: str
+    total_students: int = 0
+    ready_count: int = 0
+    close_count: int = 0
+    needs_training_count: int = 0
+    avg_match_score: float = 0.0
+    applications_count: int = 0
+    students: List[TpoStudentDetail] = Field(default_factory=list)
+    applications: List[TpoApplicationDetail] = Field(default_factory=list)
+    workshops: List[TpoWorkshopItem] = Field(default_factory=list)
+
+
+class TpoStudentInputItem(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    email: str = ""
+    branch: str = "CSE"
+    course: str = "B.Tech"
+    department: str = ""
+    backlogs: int = Field(default=0, ge=0, le=50)
+    target_role: str = "Web Developer"
+    skills: List[str] = Field(default_factory=list)
+
+
+class TpoBulkAddStudentsRequest(BaseModel):
+    college_code: str = Field(..., min_length=3, max_length=40)
+    students: List[TpoStudentInputItem] = Field(default_factory=list)
+
+
+class TpoSeedRequest(BaseModel):
+    college_code: str = Field(..., min_length=3, max_length=40)
+    role: str = "Web Developer"
+
+
+class TpoScheduleWorkshopRequest(BaseModel):
+    college_code: str = Field(..., min_length=3, max_length=40)
+    title: str = Field(..., min_length=3, max_length=140)
+    target_skill: str = Field(..., min_length=1, max_length=60)
+    branch: str = "ALL"
+    scheduled_date: str = ""
+    duration: str = "2-Day Weekend Lab (12 hrs)"
+    venue: str = "Main Auditorium / Online Meet"
+
+
+class LinkCollegeRequest(BaseModel):
+    user_id: str = Field(..., min_length=2)
+    college_code: Optional[str] = None
+
+
+# --- Multi-Portal Career Scanner (Instagram Career Pages + .com Job Sites via Scrapingdog) ---
+
+
+class CareerScanRequest(BaseModel):
+    mode: Literal["auto", "instagram", "instagram_search", "web_url"] = "web_url"
+    target: str = Field(default="auto", min_length=1, max_length=300)
+    role_hint: str = "Web Developer"
+    city_hint: str = "Jaipur"
+    skills: List[str] = Field(default_factory=list)
+    dynamic_render: bool = True
+    force_refresh: bool = False
+
+
+class InstagramProfileSummary(BaseModel):
+    username: str
+    full_name: str = ""
+    bio: str = ""
+    followers_count: int = 0
+    profile_pic_url: Optional[str] = None
+    external_urls: List[str] = Field(default_factory=list)
+    is_verified: bool = False
+
+
+class ScannedOpportunity(BaseModel):
+    job_id: str
+    title: str
+    company: str
+    location: str = "India"
+    source: str
+    salary_text: Optional[str] = None
+    posted_date: Optional[str] = None
+    is_remote: bool = False
+    apply_link: Optional[str] = None
+    extracted_skills: List[str] = Field(default_factory=list)
+    matched_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+    match_percent: float = 0.0
+    snippet: str = ""
+
+
+class DiscoveredIgAccount(BaseModel):
+    username: str
+    title: str = ""
+    snippet: str = ""
+    profile_url: str
+
+
+class CareerScanResponse(BaseModel):
+    mode: Literal["auto", "instagram", "instagram_search", "web_url"]
+    target: str
+    source_label: str
+    is_cached: bool = False
+    instagram_profile: Optional[InstagramProfileSummary] = None
+    discovered_accounts: List[DiscoveredIgAccount] = Field(default_factory=list)
+    linked_career_urls: List[str] = Field(default_factory=list)
+    discovered_skills: List[str] = Field(default_factory=list)
+    opportunities: List[ScannedOpportunity] = Field(default_factory=list)
+    note: str = ""
+
+
+# --- One-Time Resume Vault & AI Pre-Filled Auto-Apply Watcher ---
+
+
+class AutomationVaultRequest(BaseModel):
+    user_id: str = Field(..., min_length=2)
+    full_name: str = ""
+    email: str = ""
+    phone: str = ""
+    linkedin_url: str = ""
+    github_url: str = ""
+    portfolio_url: str = ""
+    cgpa: str = ""
+    grad_year: str = ""
+    resume_summary: str = ""
+    target_role: str = "Web Developer"
+    city: str = "Jaipur"
+    branch: str = "CSE"
+    course: str = "B.Tech"
+    department: str = ""
+    backlogs: int = Field(default=0, ge=0, le=50)
+    skills: List[str] = Field(default_factory=list)
+    auto_watch_enabled: bool = True
+    desktop_alerts: bool = True
+
+
+class PrefilledFormPacket(BaseModel):
+    candidate_name: str
+    email: str
+    phone: str = ""
+    location: str = ""
+    college_and_branch: str = ""
+    cgpa: str = ""
+    graduation_year: str = ""
+    linkedin_url: str = ""
+    github_url: str = ""
+    portfolio_url: str = ""
+    skills_summary: str = ""
+    availability: str = "Immediate / Flexible"
+    why_fit_answer: str = ""
+    project_highlight_answer: str = ""
+    cover_letter: str = ""
+
+
+class AutoApplyQueueItem(BaseModel):
+    id: str
+    user_id: str
+    job_id: str
+    title: str
+    company: str
+    location: str = ""
+    apply_link: Optional[str] = None
+    salary_text: Optional[str] = None
+    source: str = "google_jobs"
+    posted_date: Optional[str] = None
+    job_type: str = "Full-Time"
+    match_percent: float = 0.0
+    matched_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+    prefilled_form: PrefilledFormPacket
+    pitch_text: str = ""
+    llm_mode: Literal["openai", "gemini", "smart_template"] = "smart_template"
+    status: Literal["pending_approval", "submitted", "dismissed"] = "pending_approval"
+    dispatch_note: str = ""
+    created_at: str
+    updated_at: str
+
+
+class AutomationStatusResponse(BaseModel):
+    user_id: str
+    auto_watch_enabled: bool = False
+    desktop_alerts: bool = False
+    vault_ready: bool = False
+    last_watch_run: Optional[str] = None
+    pending_count: int = 0
+    submitted_count: int = 0
+    queued_jobs: List[AutoApplyQueueItem] = Field(default_factory=list)
+    upskill_recommendations: List[UnlockedJobOpportunity] = Field(default_factory=list)
+    upskill_skills_to_learn: List[str] = Field(default_factory=list)
+    days_inactive: int = 0
+    inactivity_message: Optional[str] = None
+    scan_note: str = ""
+
+
+class ApproveAutoApplyRequest(BaseModel):
+    user_id: str = Field(..., min_length=2)
+    queue_id: str = Field(..., min_length=3)
+    action: Literal["approve", "dismiss"] = "approve"
+    edited_pitch: Optional[str] = None
+
+
+class ApproveAutoApplyResponse(BaseModel):
+    status: Literal["submitted", "dismissed"]
+    queue_id: str
+    dispatch_mode: Literal["email_and_tracker", "tracker_and_prefill_portal", "dismissed"]
+    dispatch_note: str
+    clipboard_packet_text: str = ""
+    apply_link: Optional[str] = None
+    google_sheet_synced: bool = False
+    application: Optional[ApplicationRecord] = None

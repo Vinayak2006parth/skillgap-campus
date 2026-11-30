@@ -165,17 +165,30 @@ async def recommend_roles_for_student(
     )
 
     # Optionally fetch live Scrapingdog postings once for the #1 winning uncached role
-    if fetch_live_top and candidates and not candidates[0].market_backed and norm_student:
+    if fetch_live_top and candidates and norm_student:
         top_role = candidates[0].role
-        try:
-            live_postings, _ = await fetch_postings_for_role(role=top_role, city=city, target_count=50)
-            if live_postings:
-                candidates[0] = await _evaluate_from_postings(top_role, live_postings, norm_student)
+        top_cached = _load_cached_postings_for(top_role, city)
+        has_scraped_sources = bool(
+            top_cached and any(p.source in ("naukri", "internshala", "instagram", "web_scrape") for p in top_cached)
+        )
+        if not candidates[0].market_backed or not has_scraped_sources:
+            try:
+                if top_cached and not has_scraped_sources:
+                    from app.services.career_scraper import fetch_scraped_portal_postings
+
+                    extra, _ = await fetch_scraped_portal_postings(role=top_role, city=city, limit_total=10)
+                    if extra:
+                        combined = top_cached[:38] + extra
+                        candidates[0] = await _evaluate_from_postings(top_role, combined, norm_student)
+                else:
+                    live_postings, _ = await fetch_postings_for_role(role=top_role, city=city, target_count=50)
+                    if live_postings:
+                        candidates[0] = await _evaluate_from_postings(top_role, live_postings, norm_student)
                 candidates.sort(
                     key=lambda r: (-r.match_score, -len(r.covered_skills), 0 if r.market_backed else 1, r.role)
                 )
-        except Exception:
-            pass
+            except Exception:
+                pass
 
     top_list = candidates[:6]
     return RecommendRolesResponse(
