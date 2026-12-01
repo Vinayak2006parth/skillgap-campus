@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     database_url: Optional[str] = None
     openai_api_key: str = ""
     resend_api_key: str = ""
+    google_client_id: Optional[str] = None
 
     backend_port: int = 8000
     next_public_api_url: str = "http://localhost:8000"

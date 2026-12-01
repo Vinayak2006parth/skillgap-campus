@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bell, BellRing, CheckCircle2, Rocket, Sparkles, TrendingUp, Zap } from "lucide-react";
+import { Bell, BellRing, Bot, CheckCircle2, Rocket, Sparkles, TrendingUp, Zap } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface AlertCenterProps {
@@ -24,11 +24,14 @@ export function AlertCenter({
   const {
     alerts,
     applications,
+    automationStatus,
     desktopPerm,
     desktopAlertsEnabled,
     enableDesktopAlerts,
+    openAutomationModal,
     openGuidedApply,
     refreshAlerts,
+    refreshAutomation,
   } = useAuth();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -44,7 +47,10 @@ export function AlertCenter({
   }, []);
 
   const alertList = alerts?.alerts || [];
-  const count = alertList.length;
+  const pendingAutoJobs = (automationStatus?.queued_jobs || []).filter(
+    (j) => j.status === "pending_approval"
+  );
+  const count = alertList.length + pendingAutoJobs.length;
 
   return (
     <div ref={panelRef} className="relative">
@@ -55,6 +61,7 @@ export function AlertCenter({
           setOpen(next);
           if (next) {
             void refreshAlerts({ role, city, skills, matchScore });
+            void refreshAutomation({ role, city });
           }
         }}
         aria-label="Job & skill notifications"
@@ -113,7 +120,41 @@ export function AlertCenter({
           </div>
 
           <div className="mt-3 max-h-[340px] space-y-2.5 overflow-y-auto">
-            {alertList.length === 0 ? (
+            {pendingAutoJobs.length > 0 && (
+              <div
+                className="rounded-xl border p-3"
+                style={{
+                  background: "rgba(16, 185, 129, 0.08)",
+                  borderColor: "rgba(16, 185, 129, 0.35)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{pendingAutoJobs.length} AI Pre-Filled Form(s) Ready</span>
+                  </p>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--muted)" }}>
+                  Top match: <strong className="text-white">{pendingAutoJobs[0].title}</strong> at{" "}
+                  {pendingAutoJobs[0].company} ({Math.round(pendingAutoJobs[0].match_percent)}%). Review &amp; click
+                  OK / Allow.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    openAutomationModal("queue");
+                  }}
+                  className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white"
+                  style={{ background: "linear-gradient(135deg, #10b981 0%, #059669 100%)" }}
+                >
+                  <Zap className="h-3 w-3" aria-hidden="true" />
+                  <span>Review &amp; Click OK / Allow</span>
+                </button>
+              </div>
+            )}
+
+            {alertList.length === 0 && pendingAutoJobs.length === 0 ? (
               <p className="py-3 text-center text-xs" style={{ color: "var(--muted)" }}>
                 Run a quick Skill Gap Check to see eligible job alerts &amp; trending skill reminders.
               </p>
@@ -186,6 +227,20 @@ export function AlertCenter({
                 );
               })
             )}
+          </div>
+
+          <div className="mt-3 border-t pt-2.5" style={{ borderColor: "var(--border)" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                openAutomationModal(pendingAutoJobs.length > 0 ? "queue" : "vault");
+              }}
+              className="btn-secondary flex w-full cursor-pointer items-center justify-center gap-1.5 py-1.5 text-xs font-semibold"
+            >
+              <Bot className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>Open Resume Vault &amp; Auto-Watcher</span>
+            </button>
           </div>
         </div>
       )}

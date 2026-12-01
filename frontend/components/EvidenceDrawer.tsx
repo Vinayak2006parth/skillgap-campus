@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Briefcase, Clock, ExternalLink, Globe, IndianRupee, MapPin, ShieldAlert, Sparkles, X } from "lucide-react";
+import { getJobSourceStyle } from "@/lib/sourceBadge";
 import type { SkillDemandItem } from "@/lib/types";
 
 interface EvidenceDrawerProps {
@@ -30,24 +31,6 @@ function getSeverityMeta(demandShare: number) {
     label: "Moderate Demand",
     color: "var(--accent)",
     bg: "rgba(34, 211, 238, 0.14)",
-  };
-}
-
-function getSourceStyle(source: string) {
-  const s = source.toLowerCase();
-  if (s.includes("linkedin")) {
-    return {
-      label: "LinkedIn Jobs",
-      bg: "rgba(10, 102, 194, 0.18)",
-      color: "#60A5FA",
-      border: "rgba(10, 102, 194, 0.35)",
-    };
-  }
-  return {
-    label: "Google Jobs",
-    bg: "rgba(52, 211, 153, 0.15)",
-    color: "#34D399",
-    border: "rgba(52, 211, 153, 0.32)",
   };
 }
 
@@ -177,7 +160,7 @@ export function EvidenceDrawer({ skillItem, skillRank, onClose }: EvidenceDrawer
           {/* Scrollable Evidence Cards */}
           <div className="themed-scrollbar flex-1 space-y-3 overflow-y-auto px-5 py-4">
             {skillItem.evidence.map((post) => {
-              const sourceMeta = getSourceStyle(post.source);
+              const sourceMeta = getJobSourceStyle(post.source);
               const isRequired = post.weight >= 1;
               return (
                 <article

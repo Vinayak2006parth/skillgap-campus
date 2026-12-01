@@ -15,7 +15,11 @@ import {
   Target,
 } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
+import { AutoApplyVaultModal } from "@/components/AutoApplyVaultModal";
+import { CareerChatbot } from "@/components/CareerChatbot";
+import { CareerScannerView } from "@/components/CareerScannerView";
 import { ConfirmApplyModal } from "@/components/ConfirmApplyModal";
+import { GoogleSheetsModal } from "@/components/GoogleSheetsModal";
 import { Navbar, type AppView } from "@/components/Navbar";
 import { InternshipHubView } from "@/components/InternshipHubView";
 import { PlacementDashboard } from "@/components/PlacementDashboard";
@@ -32,7 +36,7 @@ const DEFAULT_CITIES = ["Jaipur", "Bengaluru", "Delhi", "Pune", "Hyderabad", "In
 const DEFAULT_BRANCHES = ["CSE", "IT", "AI & DS", "ECE", "MCA"];
 
 const LOADING_STEPS = [
-  { label: "Scraping live postings...", detail: "Fetching LinkedIn & Google Jobs via Scrapingdog", icon: Search },
+  { label: "Scraping live postings...", detail: "Fetching Google Jobs, LinkedIn, Naukri, Internshala & Instagram via Scrapingdog", icon: Search },
   { label: "Extracting skills from JDs...", detail: "Normalizing technical stack & weights", icon: FileText },
   { label: "Scoring your match...", detail: "Ranking covered & missing skills against market demand", icon: Target },
   { label: "Building your 30-day roadmap...", detail: "Verifying free learning resources", icon: MapIcon },
@@ -45,8 +49,9 @@ export default function HomePage() {
 const LAST_ANALYSIS_KEY = "sgc-last-analysis";
 
 function HomeContent() {
+  const { user, authReady, requireAuth, refreshAlerts } = useAuth();
   const router = useRouter();
-  const { user, authReady, refreshAlerts } = useAuth();
+  // const { user,  refreshAlerts } = useAuth();
   const [view, setView] = useState<AppView>("form");
   const [roles, setRoles] = useState<string[]>(DEFAULT_ROLES);
   const [cities, setCities] = useState<string[]>(DEFAULT_CITIES);
@@ -67,6 +72,7 @@ function HomeContent() {
   const [error, setError] = useState("");
   const [showTips, setShowTips] = useState(false);
   const [hasUnseenResults, setHasUnseenResults] = useState(false);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
 
   const runAnalysisWithParams = useCallback(
     async (
@@ -89,6 +95,7 @@ function HomeContent() {
           branch: params.branch,
           skills: params.skills,
           force_refresh: forceRefresh,
+          user_id: user?.user_id ?? null,
         });
         setAnalysis(res);
         try {
@@ -139,7 +146,7 @@ function HomeContent() {
         setRefreshing(false);
       }
     },
-    [refreshAlerts]
+    [refreshAlerts, user]
   );
 
   useEffect(() => {
@@ -311,7 +318,7 @@ function HomeContent() {
           .catch(() => setRoadmap(null))
           .finally(() => setRoadmapLoading(false));
       }
-    } else if (reqView && ["form", "finder", "internships", "compare"].includes(reqView)) {
+    } else if (reqView && ["form", "finder", "internships", "scanner", "compare"].includes(reqView)) {
       setView(reqView);
     }
   }, [authReady, user, router]);
@@ -510,6 +517,13 @@ function HomeContent() {
                     onSubmit={() => runAnalysis(false)}
                     onOpenCompare={() => setView("compare")}
                     onFindBestRole={() => setView("finder")}
+                    onOpenSheets={() =>
+                      requireAuth(
+                        "Sign in once to connect & auto-sync your StudentForm Google Sheet",
+                        () => setSheetsOpen(true),
+                        "student"
+                      )
+                    }
                   />
                 </motion.div>
               )}
@@ -560,6 +574,22 @@ function HomeContent() {
                 </motion.div>
               )}
 
+              {view === "scanner" && (
+                <motion.div
+                  key="scanner"
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <CareerScannerView
+                    role={role}
+                    city={city}
+                    skills={skills}
+                  />
+                </motion.div>
+              )}
+
               {view === "results" && analysis && (
                 <motion.div
                   key="results"
@@ -577,6 +607,7 @@ function HomeContent() {
                     onRefreshLive={() => runAnalysis(true)}
                     onBackToForm={() => setView("form")}
                     onOpenCompare={() => setView("compare")}
+                    onOpenSheets={() => setSheetsOpen(true)}
                   />
                 </motion.div>
               )}
@@ -610,9 +641,11 @@ function HomeContent() {
                 >
                   <PlacementDashboard
                     roles={roles}
+                    cities={cities}
                     branches={branches}
                     defaultRole={role}
                     defaultCity={city}
+                    onOpenTpoSheets={() => setSheetsOpen(true)}
                   />
                 </motion.div>
               )}
@@ -626,7 +659,7 @@ function HomeContent() {
             className="h-px w-full opacity-55"
             style={{ background: "var(--brand-gradient)" }}
           />
-          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6">
+          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 pb-24 pt-5 sm:px-6 md:pb-8 md:pr-56">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold"
@@ -689,6 +722,31 @@ function HomeContent() {
           currentSkills={skills}
         />
         <ConfirmApplyModal branch={branch} />
+        <AutoApplyVaultModal
+          currentRole={analysis?.role || role}
+          currentCity={analysis?.city || city}
+          currentBranch={analysis?.branch || branch}
+          currentSkills={analysis?.student_skills || skills}
+          onJumpToRoadmap={() => setView(analysis ? "results" : "form")}
+        />
+        <GoogleSheetsModal
+          open={sheetsOpen}
+          onClose={() => setSheetsOpen(false)}
+          analysis={analysis}
+          roadmap={roadmap}
+          roleOverride={role}
+          cityOverride={city}
+          branchOverride={branch}
+        />
+        <CareerChatbot
+          role={analysis?.role || role}
+          city={analysis?.city || city}
+          branch={analysis?.branch || branch}
+          skills={analysis?.student_skills || skills}
+          matchScore={analysis?.match_score ?? 0}
+          coveredSkills={analysis?.covered_skills || []}
+          missingSkills={analysis?.missing_skills.map((m) => m.skill) || []}
+        />
       </div>
     </MotionConfig>
   );

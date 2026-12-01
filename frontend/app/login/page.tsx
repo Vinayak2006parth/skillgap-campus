@@ -140,7 +140,7 @@ export default function LoginPage() {
 
           {supabaseConfigured && (
             <>
-              <button
+              {/* <button
                 type="button"
                 disabled={busy}
                 onClick={() => void signInWithGoogleSupabase("student")}
@@ -148,14 +148,14 @@ export default function LoginPage() {
               >
                 <Sparkles className="h-4 w-4 text-cyan-400" aria-hidden="true" />
                 <span>Continue with Google</span>
-              </button>
-              <div className="my-4 flex items-center gap-3">
+              </button> */}
+              {/* <div className="my-4 flex items-center gap-3">
                 <div className="h-px flex-1" style={{ background: "var(--border)" }} />
                 <span className="text-[11px] uppercase tracking-wider" style={{ color: "var(--muted)" }}>
                   or email
                 </span>
                 <div className="h-px flex-1" style={{ background: "var(--border)" }} />
-              </div>
+              </div> */}
             </>
           )}
 

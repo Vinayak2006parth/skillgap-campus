@@ -56,6 +56,30 @@ def _stable_user_id(email: str, role: str) -> str:
     return f"usr_{digest}"
 
 
+def infer_job_type(title: str, explicit_type: Optional[str] = None) -> str:
+    """Infer standardized Job Type (Internship / Full-Time / Part-Time / Contract)."""
+    raw = (explicit_type or "").strip()
+    if raw:
+        low = raw.lower()
+        if "intern" in low:
+            return "Internship"
+        if "part" in low:
+            return "Part-Time"
+        if "contract" in low or "freelance" in low:
+            return "Contract"
+        if "full" in low:
+            return "Full-Time"
+        return raw
+    t_low = (title or "").lower()
+    if any(k in t_low for k in ("intern", "trainee", "apprentice", "summer")):
+        return "Internship"
+    if "part time" in t_low or "part-time" in t_low:
+        return "Part-Time"
+    if "contract" in t_low:
+        return "Contract"
+    return "Full-Time"
+
+
 def upsert_user_profile(
     user_id: Optional[str],
     email: str,
@@ -158,19 +182,21 @@ def upsert_user_profile(
             created_at = now
 
         # Also sync affiliated student skill snapshot to students table ONLY when college_code is set
-        if resolved_role == "student" and clean_code and final_skills:
+        if resolved_role == "student" and clean_code:
             stu_id = f"stu_{uid[:12]}"
             conn.execute(
                 """
-                INSERT INTO students (id, branch, target_role, skills, created_at, is_sample, college_code)
-                VALUES (?, ?, ?, ?, ?, 0, ?)
+                INSERT INTO students (id, branch, target_role, skills, created_at, is_sample, college_code, student_name, email)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     branch = excluded.branch,
                     target_role = excluded.target_role,
                     skills = excluded.skills,
-                    college_code = excluded.college_code
+                    college_code = excluded.college_code,
+                    student_name = excluded.student_name,
+                    email = excluded.email
                 """,
-                (stu_id, branch, target_role, json.dumps(final_skills, ensure_ascii=False), now, clean_code),
+                (stu_id, branch, target_role, json.dumps(final_skills, ensure_ascii=False), now, clean_code, final_name, clean_email),
             )
 
     return UserProfileResponse(
@@ -185,6 +211,18 @@ def upsert_user_profile(
         branch=branch,
         skills=final_skills,
         desktop_alerts=bool(alerts_flag),
+        phone=(existing["phone"] or "") if existing and "phone" in existing.keys() else "",
+        linkedin_url=(existing["linkedin_url"] or "") if existing and "linkedin_url" in existing.keys() else "",
+        github_url=(existing["github_url"] or "") if existing and "github_url" in existing.keys() else "",
+        portfolio_url=(existing["portfolio_url"] or "") if existing and "portfolio_url" in existing.keys() else "",
+        cgpa=(existing["cgpa"] or "") if existing and "cgpa" in existing.keys() else "",
+        grad_year=(existing["grad_year"] or "") if existing and "grad_year" in existing.keys() else "",
+        resume_summary=(existing["resume_summary"] or "") if existing and "resume_summary" in existing.keys() else "",
+        auto_watch_enabled=bool(existing["auto_watch_enabled"]) if existing and "auto_watch_enabled" in existing.keys() else False,
+        last_watch_run=(existing["last_watch_run"]) if existing and "last_watch_run" in existing.keys() else None,
+        course=(existing["course"] or "B.Tech") if existing and "course" in existing.keys() else "B.Tech",
+        department=(existing["department"] or "") if existing and "department" in existing.keys() else "",
+        backlogs=int(existing["backlogs"] or 0) if existing and "backlogs" in existing.keys() else 0,
         days_inactive=days_inactive,
         is_inactive=days_inactive >= 3,
         auth_mode=auth_mode,  # type: ignore[arg-type]
@@ -246,6 +284,8 @@ def record_guided_application(req: ApplyRequest) -> ApplicationRecord:
     now = datetime.now(timezone.utc).isoformat()
     pitch = _generate_tailored_pitch(req)
     clean_code: Optional[str] = None
+    posted_val = (req.posted_date or "").strip() or now[:10]
+    jtype_val = infer_job_type(req.title, req.job_type)
 
     with get_connection() as conn:
         prof = conn.execute(
@@ -261,8 +301,8 @@ def record_guided_application(req: ApplyRequest) -> ApplicationRecord:
             """
             INSERT INTO applications
             (id, user_id, job_id, title, company, location, apply_link, salary_text,
-             match_percent, pitch_text, status, college_code, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             match_percent, pitch_text, status, college_code, posted_date, job_type, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 app_id,
@@ -277,6 +317,8 @@ def record_guided_application(req: ApplyRequest) -> ApplicationRecord:
                 pitch,
                 "applied",
                 clean_code,
+                posted_val,
+                jtype_val,
                 now,
             ),
         )
@@ -294,6 +336,8 @@ def record_guided_application(req: ApplyRequest) -> ApplicationRecord:
         pitch_text=pitch,
         status="applied",
         college_code=clean_code,
+        posted_date=posted_val,
+        job_type=jtype_val,
         created_at=now,
     )
 
@@ -319,6 +363,8 @@ def list_user_applications(user_id: str) -> List[ApplicationRecord]:
             pitch_text=r["pitch_text"],
             status=r["status"],
             college_code=r["college_code"],
+            posted_date=(r["posted_date"] if "posted_date" in r.keys() and r["posted_date"] else r["created_at"][:10]),
+            job_type=(r["job_type"] if "job_type" in r.keys() and r["job_type"] else infer_job_type(r["title"])),
             created_at=r["created_at"],
         )
         for r in rows

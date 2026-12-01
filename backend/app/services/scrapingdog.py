@@ -67,7 +67,14 @@ class ScrapingdogClient:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 resp = await client.get(url, params=request_params)
                 resp.raise_for_status()
-                payload = resp.json()
+                ctype = (resp.headers.get("content-type") or "").lower()
+                if endpoint == "scrape" and "application/json" not in ctype:
+                    payload: Any = {"html": resp.text, "status_code": resp.status_code}
+                else:
+                    try:
+                        payload = resp.json()
+                    except Exception:
+                        payload = {"html": resp.text, "status_code": resp.status_code}
         except Exception as exc:
             # Serve cached data if live Scrapingdog call fails
             cached = get_http_cache(cache_key)
@@ -163,14 +170,50 @@ class ScrapingdogClient:
         self,
         target_url: str,
         dynamic: bool = False,
+        wait: Optional[int] = None,
+        stealth_mode: bool = False,
+        premium: bool = False,
         force_refresh: bool = False,
     ) -> Tuple[Any, bool]:
-        """Fallback: Scrapingdog Web Scraping API (/scrape) for Path B if needed."""
+        """Scrapingdog General Web Scraping API (/scrape) for .com job portals & career pages."""
         params: Dict[str, Any] = {
             "url": target_url,
             "dynamic": str(dynamic).lower(),
         }
+        if wait is not None and wait > 0:
+            params["wait"] = str(wait)
+        if stealth_mode:
+            params["stealth_mode"] = "true"
+        if premium:
+            params["premium"] = "true"
         return await self._get_cached_or_fetch("scrape", params, scope_tag=target_url, force_refresh=force_refresh)
+
+    async def get_instagram_profile(
+        self,
+        username: str,
+        force_refresh: bool = False,
+    ) -> Tuple[Any, bool]:
+        """Call Scrapingdog Instagram Profile API (/instagram/profile) for company/career bios & bio links."""
+        clean_user = username.strip().lstrip("@").lower()
+        params: Dict[str, Any] = {"username": clean_user}
+        return await self._get_cached_or_fetch(
+            "instagram/profile", params, scope_tag=f"ig_prof:{clean_user}", force_refresh=force_refresh
+        )
+
+    async def get_instagram_posts(
+        self,
+        username: str,
+        next_page_token: Optional[str] = None,
+        force_refresh: bool = False,
+    ) -> Tuple[Any, bool]:
+        """Call Scrapingdog Instagram Posts API (/instagram/posts) for hiring posts, reels & captions."""
+        clean_user = username.strip().lstrip("@").lower()
+        params: Dict[str, Any] = {"username": clean_user}
+        if next_page_token:
+            params["next_page_token"] = next_page_token
+        return await self._get_cached_or_fetch(
+            "instagram/posts", params, scope_tag=f"ig_posts:{clean_user}", force_refresh=force_refresh
+        )
 
     async def search_youtube(
         self,

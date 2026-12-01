@@ -335,13 +335,19 @@ def extract_text_from_document_bytes(filename: str, raw_bytes: bytes) -> str:
     return text
 
 
-def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int]:
-    """Parse PDF, DOCX, or plain-text resume bytes purely in-memory and return canonical skills."""
+def extract_resume_details_from_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int, str]:
+    """Parse PDF, DOCX, or plain-text resume bytes and return (skills, char_count, clean_excerpt)."""
     text = extract_text_from_document_bytes(filename, raw_bytes)
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
-        return [], 0
+        return [], 0, ""
 
     req, nice, _ = extract_skills_deterministic("", cleaned, max_required=50)
     combined = normalize_skill_list(req + nice)
-    return combined, len(cleaned)
+    return combined, len(cleaned), cleaned[:900]
+
+
+def extract_skills_from_resume_bytes(filename: str, raw_bytes: bytes) -> Tuple[List[str], int]:
+    """Parse PDF, DOCX, or plain-text resume bytes purely in-memory and return canonical skills."""
+    skills, chars, _ = extract_resume_details_from_bytes(filename, raw_bytes)
+    return skills, chars

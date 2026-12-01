@@ -69,7 +69,7 @@ export function ConfirmApplyModal({ branch }: { branch: string }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ background: "rgba(6, 9, 18, 0.72)", backdropFilter: "blur(6px)" }}
       role="dialog"
       aria-modal="true"

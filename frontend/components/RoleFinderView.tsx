@@ -22,6 +22,7 @@ import {
 import { recommendRoles } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getSuggestedSkillsForRole } from "@/lib/skillCatalog";
+import { getJobSourceStyle } from "@/lib/sourceBadge";
 import type { RecommendRolesResponse, RoleRecommendationItem } from "@/lib/types";
 import { MatchScoreRing } from "./MatchScoreRing";
 import { SkillInputAutocomplete } from "./SkillInputAutocomplete";
@@ -394,6 +395,17 @@ export function RoleFinderView({
                               <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                               {job.location || city}
                             </span>
+                            {(() => {
+                              const badge = getJobSourceStyle(job.source);
+                              return (
+                                <span
+                                  className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold"
+                                  style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}
+                                >
+                                  {badge.label}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
 

@@ -10,6 +10,7 @@ import {
   Calendar, 
   ChevronDown,
   Columns2,
+  FileSpreadsheet,
   FileText,
   Layers,
   Loader2,
@@ -24,6 +25,8 @@ import type { LinkedInVerifyResponse } from "@/lib/types";
 import { LinkedInVerificationPanel } from "./LinkedInVerificationPanel";
 
 
+// import { extractResumeSkillsFromFile } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import {
   getSuggestedSkillsForRole,
   searchRoles,
@@ -104,6 +107,7 @@ interface StudentFormProps {
   onSubmit: () => void;
   onOpenCompare?: () => void;
   onFindBestRole?: () => void;
+  onOpenSheets?: () => void;
 }
 
 export function StudentForm({
@@ -122,7 +126,9 @@ export function StudentForm({
   onSubmit,
   onOpenCompare,
   onFindBestRole,
+  onOpenSheets,
 }: StudentFormProps) {
+  const { setResumeExcerpt } = useAuth();
   const [skillInput, setSkillInput] = useState("");
   const [skillError, setSkillError] = useState("");
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
@@ -276,6 +282,9 @@ export function StudentForm({
     const detected = KNOWN_RESUME_SKILLS.filter((item) => item.pattern.test(sourceText)).map(
       (item) => item.label
     );
+    if (sourceText.trim()) {
+      setResumeExcerpt(sourceText.trim().slice(0, 900));
+    }
     mergeDetectedSkills(detected);
   };
 
@@ -308,6 +317,9 @@ export function StudentForm({
       if (parsed.extracted_chars === 0) {
         setResumeParseErr("No selectable text found in this file (scanned image PDFs are not supported).");
         return;
+      }
+      if (parsed.resume_summary) {
+        setResumeExcerpt(parsed.resume_summary);
       }
       mergeDetectedSkills(parsed.detected_skills);
     } catch (err) {
@@ -474,6 +486,18 @@ export function StudentForm({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {onOpenSheets && (
+                  <button
+                    type="button"
+                    onClick={onOpenSheets}
+                    className="btn-secondary flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
+                    style={{ borderColor: "rgba(52, 211, 153, 0.45)", color: "var(--success)" }}
+                    title="Connect & view your autonomous Student Google Sheet (Post Date, Approval, Company, Location, App ID, Job Type)"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Auto Google Sheet</span>
+                  </button>
+                )}
                 {onOpenCompare && (
                   <button
                     type="button"

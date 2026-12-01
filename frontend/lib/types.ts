@@ -99,6 +99,9 @@ export interface AnalyzeResponse {
   compensation?: CompensationSummary | null;
   google_jobs_count?: number;
   linkedin_jobs_count?: number;
+  scraped_jobs_count?: number;
+  instagram_jobs_count?: number;
+  matching_jobs?: RecommendedJobMatch[];
   unlocked_target_skills?: string[];
   post_skill_match_score?: number | null;
   unlock_opportunities?: UnlockedJobOpportunity[];
@@ -220,6 +223,7 @@ export interface ResumeParseResponse {
   filename: string;
   detected_skills: string[];
   extracted_chars: number;
+  resume_summary?: string;
 }
 
 export interface RecommendedJobMatch {
@@ -343,6 +347,18 @@ export interface UserProfileResponse {
   branch: string;
   skills: string[];
   desktop_alerts: boolean;
+  phone?: string;
+  linkedin_url?: string;
+  github_url?: string;
+  portfolio_url?: string;
+  cgpa?: string;
+  grad_year?: string;
+  resume_summary?: string;
+  auto_watch_enabled?: boolean;
+  last_watch_run?: string | null;
+  course?: string;
+  department?: string;
+  backlogs?: number;
   days_inactive: number;
   is_inactive: boolean;
   auth_mode: "supabase" | "local";
@@ -388,6 +404,8 @@ export interface ApplicationRecord {
   pitch_text: string;
   status: string;
   college_code?: string | null;
+  posted_date?: string | null;
+  job_type?: string;
   created_at: string;
 }
 
@@ -424,6 +442,244 @@ export interface GuidedApplyTarget {
   match_percent: number;
   matched_skills?: string[];
   missing_skills?: string[];
+}
+
+export interface ChatHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  allowed: boolean;
+  engine_mode: "openai" | "gemini" | "scrapingdog_chatgpt" | "grounded_mentor" | "guardrail";
+  suggested_followups: string[];
+}
+
+export interface SheetTabPayload {
+  tab_name: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface SheetPreviewResponse {
+  scope_label: string;
+  college_code?: string | null;
+  spreadsheet_id?: string | null;
+  spreadsheet_url?: string | null;
+  sheet_webhook_url?: string | null;
+  last_sheet_sync?: string | null;
+  google_client_id?: string | null;
+  tabs: SheetTabPayload[];
+}
+
+export interface SheetSyncResponse {
+  status: "synced" | "saved_webhook" | "needs_connection";
+  mode: "google_sheets_api" | "apps_script_webhook" | "local_only";
+  message: string;
+  spreadsheet_id?: string | null;
+  spreadsheet_url?: string | null;
+  tpo_synced: boolean;
+  updated_tabs: string[];
+  synced_at: string;
+}
+
+export interface TpoStudentDetail {
+  student_id: string;
+  name: string;
+  email: string;
+  branch: string;
+  course?: string;
+  department?: string;
+  backlogs?: number;
+  target_role: string;
+  skills: string[];
+  match_score: number;
+  missing_skills: string[];
+  readiness_tier: "ready" | "close" | "needs_training";
+  applications_count: number;
+  created_at: string;
+}
+
+export interface TpoApplicationDetail {
+  id: string;
+  student_id: string;
+  student_name: string;
+  branch: string;
+  title: string;
+  company: string;
+  location: string;
+  salary_text?: string | null;
+  match_percent: number;
+  status: string;
+  apply_link?: string | null;
+  posted_date?: string | null;
+  job_type?: string;
+  created_at: string;
+}
+
+export interface TpoWorkshopItem {
+  id: string;
+  college_code: string;
+  title: string;
+  target_skill: string;
+  branch: string;
+  scheduled_date: string;
+  duration: string;
+  venue: string;
+  created_at: string;
+}
+
+export interface TpoWorkspaceResponse {
+  college_code: string;
+  college_name: string;
+  tpo_email: string;
+  role: string;
+  city: string;
+  total_students: number;
+  ready_count: number;
+  close_count: number;
+  needs_training_count: number;
+  avg_match_score: number;
+  applications_count: number;
+  students: TpoStudentDetail[];
+  applications: TpoApplicationDetail[];
+  workshops: TpoWorkshopItem[];
+}
+
+export interface InstagramProfileSummary {
+  username: string;
+  full_name: string;
+  bio: string;
+  followers_count: number;
+  profile_pic_url?: string | null;
+  external_urls: string[];
+  is_verified: boolean;
+}
+
+export interface ScannedOpportunity {
+  job_id: string;
+  title: string;
+  company: string;
+  location: string;
+  source: string;
+  salary_text?: string | null;
+  posted_date?: string | null;
+  is_remote: boolean;
+  apply_link?: string | null;
+  extracted_skills: string[];
+  matched_skills: string[];
+  missing_skills: string[];
+  match_percent: number;
+  snippet: string;
+}
+
+export interface DiscoveredIgAccount {
+  username: string;
+  title: string;
+  snippet: string;
+  profile_url: string;
+}
+
+export interface CareerScanResponse {
+  mode: "auto" | "instagram" | "instagram_search" | "web_url";
+  target: string;
+  source_label: string;
+  is_cached: boolean;
+  instagram_profile?: InstagramProfileSummary | null;
+  discovered_accounts?: DiscoveredIgAccount[];
+  linked_career_urls: string[];
+  discovered_skills: string[];
+  opportunities: ScannedOpportunity[];
+  note: string;
+}
+
+export interface AutomationVaultRequest {
+  user_id: string;
+  full_name?: string;
+  email?: string;
+  phone?: string;
+  linkedin_url?: string;
+  github_url?: string;
+  portfolio_url?: string;
+  cgpa?: string;
+  grad_year?: string;
+  resume_summary?: string;
+  target_role?: string;
+  city?: string;
+  branch?: string;
+  skills?: string[];
+  auto_watch_enabled?: boolean;
+  desktop_alerts?: boolean;
+}
+
+export interface PrefilledFormPacket {
+  candidate_name: string;
+  email: string;
+  phone: string;
+  location: string;
+  college_and_branch: string;
+  cgpa: string;
+  graduation_year: string;
+  linkedin_url: string;
+  github_url: string;
+  portfolio_url: string;
+  skills_summary: string;
+  availability: string;
+  why_fit_answer: string;
+  project_highlight_answer: string;
+  cover_letter: string;
+}
+
+export interface AutoApplyQueueItem {
+  id: string;
+  user_id: string;
+  job_id: string;
+  title: string;
+  company: string;
+  location: string;
+  apply_link?: string | null;
+  salary_text?: string | null;
+  source: string;
+  posted_date?: string | null;
+  job_type?: string;
+  match_percent: number;
+  matched_skills: string[];
+  missing_skills: string[];
+  prefilled_form: PrefilledFormPacket;
+  pitch_text: string;
+  llm_mode: "openai" | "gemini" | "smart_template";
+  status: "pending_approval" | "submitted" | "dismissed";
+  dispatch_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AutomationStatusResponse {
+  user_id: string;
+  auto_watch_enabled: boolean;
+  desktop_alerts: boolean;
+  vault_ready: boolean;
+  last_watch_run?: string | null;
+  pending_count: number;
+  submitted_count: number;
+  queued_jobs: AutoApplyQueueItem[];
+  upskill_recommendations: UnlockedJobOpportunity[];
+  upskill_skills_to_learn: string[];
+  days_inactive: number;
+  inactivity_message?: string | null;
+  scan_note: string;
+}
+
+export interface ApproveAutoApplyResponse {
+  status: "submitted" | "dismissed";
+  queue_id: string;
+  dispatch_mode: "email_and_tracker" | "tracker_and_prefill_portal" | "dismissed";
+  dispatch_note: string;
+  clipboard_packet_text: string;
+  apply_link?: string | null;
+  google_sheet_synced: boolean;
+  application?: ApplicationRecord | null;
 }
 
 export type VerificationStatus =

@@ -253,6 +253,20 @@ async def build_internships_hub(
             except Exception:
                 cached_ps = None
 
+        if cached_ps and tr == resolved_track:
+            has_extra = any(p.source in ("internshala", "naukri", "instagram", "web_scrape") for p in cached_ps)
+            if not has_extra and fetch_live:
+                try:
+                    from app.services.career_scraper import fetch_scraped_portal_postings
+
+                    extra, _ = await fetch_scraped_portal_postings(
+                        role=tr, city=city, remote_only=remote_only, limit_total=10
+                    )
+                    if extra:
+                        cached_ps = extra + cached_ps
+                except Exception:
+                    pass
+
         if cached_ps:
             exts, _, _ = await extract_skills_for_postings(cached_ps)
             intern_ps, intern_exts = _filter_strict_intern_postings(cached_ps, exts)

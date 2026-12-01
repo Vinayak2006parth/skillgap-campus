@@ -459,6 +459,24 @@ async def fetch_postings_for_role(
                     force_refresh=force_refresh,
                 )
                 any_cached = any_cached or c2
+
+            from app.services.career_scraper import fetch_scraped_portal_postings
+
+            scraped_rem, rem_sc_cached = await fetch_scraped_portal_postings(
+                role=role,
+                city=city,
+                remote_only=True,
+                limit_total=6,
+                force_refresh=force_refresh,
+            )
+            any_cached = any_cached or rem_sc_cached
+            for sp in scraped_rem:
+                sp.is_remote = True
+                dk = _dedupe_key(sp.title, sp.company)
+                if dk not in seen_keys:
+                    seen_keys.add(dk)
+                    postings.append(sp)
+
             for p in postings:
                 if _is_remote_text(p.title, p.location, p.description):
                     p.is_remote = True
@@ -477,110 +495,139 @@ async def fetch_postings_for_role(
                             seen_keys.add(dk)
                             postings.append(p)
         else:
-            # 1. Google Jobs co-lead (up to ~28 postings across 3 fast pages)
-            gj_cap = min(target_count, max(18, int(target_count * 0.56)))
-            c_gj = await _fetch_google_jobs_batch(
-                client=client,
-                query=f"{role} jobs in {city}",
-                max_pages=3,
-                cap_total=gj_cap,
-                postings=postings,
-                seen_keys=seen_keys,
-                force_refresh=force_refresh,
-            )
-            any_cached = any_cached or c_gj
-
-            # 2. LinkedIn Jobs Search + Job Overview to reach target_count
-            li_needed = max(0, target_count - len(postings))
-            if li_needed > 0:
-                li_candidates: List[Dict[str, Any]] = []
-                seen_li_ids: Set[str] = set()
-                li_candidate_cap = min(30, li_needed + 5)
-                for page in range(1, 4):
-                    if len(li_candidates) >= li_candidate_cap:
-                        break
-                    raw, was_cached = await client.search_linkedin_jobs(
-                        field=role, city=city, page=page, force_refresh=force_refresh
-                    )
-                    any_cached = any_cached or was_cached
-                    items = raw if isinstance(raw, list) else (raw.get("jobs", []) if isinstance(raw, dict) else [])
-                    if not items:
-                        break
-                    for item in items:
-                        jid = str(item.get("job_id") or "").strip()
-                        if jid and jid not in seen_li_ids:
-                            seen_li_ids.add(jid)
-                            li_candidates.append(item)
-
-                sem = asyncio.Semaphore(5)
-
-                async def _fetch_overview(meta: Dict[str, Any]) -> Optional[NormalizedPosting]:
-                    nonlocal any_cached
-                    jid = str(meta.get("job_id"))
-                    async with sem:
-                        try:
-                            ov_raw, ov_cached = await client.get_job_overview(jid, force_refresh=force_refresh)
-                            any_cached = any_cached or ov_cached
-                        except ScrapingdogError:
-                            return None
-                    ov_list = ov_raw if isinstance(ov_raw, list) else ([ov_raw] if isinstance(ov_raw, dict) else [])
-                    if not ov_list or not isinstance(ov_list[0], dict):
-                        return None
-                    ov = ov_list[0]
-                    desc = _clean_text(ov.get("job_description") or "")
-                    if len(desc) < 40:
-                        return None
-                    pos_title = _clean_text(ov.get("job_position") or meta.get("job_position") or role)
-                    pos_loc = _clean_text(ov.get("job_location") or meta.get("job_location") or city)
-                    emp_type = "Internship" if "intern" in pos_title.lower() else (
-                        ov.get("Employment_type") or None
-                    )
-                    li_posted = meta.get("job_posting_date") or ov.get("job_posting_time")
-                    hours_ago, is_new, dl_text, dl_days, is_closing, bucket = compute_freshness_meta(li_posted, desc)
-                    return NormalizedPosting(
-                        job_id=f"li_{jid}",
-                        title=pos_title,
-                        company=_clean_text(ov.get("company_name") or meta.get("company_name") or "Unknown Company"),
-                        location=pos_loc,
-                        description=desc,
-                        apply_link=meta.get("job_link"),
-                        source="linkedin",
-                        posted_date=li_posted,
-                        experience_hint=ov.get("Seniority_level"),
-                        is_remote=_is_remote_text(pos_title, pos_loc),
-                        employment_type=emp_type,
-                        via_platform="LinkedIn",
-                        posted_hours_ago=hours_ago,
-                        is_new_job=is_new,
-                        deadline_text=dl_text,
-                        deadline_days_left=dl_days,
-                        is_closing_soon=is_closing,
-                        priority_bucket=bucket,
-                    )
-
-                overview_results = await asyncio.gather(*[_fetch_overview(c) for c in li_candidates[:li_candidate_cap]])
-                for posting in overview_results:
-                    if len(postings) >= target_count:
-                        break
-                    if posting is None:
-                        continue
-                    dk = _dedupe_key(posting.title, posting.company)
-                    if dk not in seen_keys:
-                        seen_keys.add(dk)
-                        postings.append(posting)
-
-            # 3. If still under target_count, widen Google Jobs to India fresher/intern
-            if len(postings) < target_count and city.strip().lower() != "india":
-                c_india = await _fetch_google_jobs_batch(
+            # 1. Google Jobs co-lead (up to ~48% of target across 3 fast pages)
+            gj_cap = min(target_count, max(18, int(target_count * 0.48)))
+            try:
+                c_gj = await _fetch_google_jobs_batch(
                     client=client,
-                    query=f"{role} fresher intern jobs India",
+                    query=f"{role} jobs in {city}",
                     max_pages=3,
-                    cap_total=target_count,
+                    cap_total=gj_cap,
                     postings=postings,
                     seen_keys=seen_keys,
                     force_refresh=force_refresh,
                 )
-                any_cached = any_cached or c_india
+                any_cached = any_cached or c_gj
+            except ScrapingdogError:
+                pass
+
+            # 2. LinkedIn Jobs Search + Job Overview to reach target_count (reserve slots for scraped portals)
+            li_needed = max(0, target_count - 12 - len(postings))
+            if li_needed > 0:
+                try:
+                    li_candidates: List[Dict[str, Any]] = []
+                    seen_li_ids: Set[str] = set()
+                    li_candidate_cap = min(30, li_needed + 5)
+                    for page in range(1, 4):
+                        if len(li_candidates) >= li_candidate_cap:
+                            break
+                        raw, was_cached = await client.search_linkedin_jobs(
+                            field=role, city=city, page=page, force_refresh=force_refresh
+                        )
+                        any_cached = any_cached or was_cached
+                        items = raw if isinstance(raw, list) else (raw.get("jobs", []) if isinstance(raw, dict) else [])
+                        if not items:
+                            break
+                        for item in items:
+                            jid = str(item.get("job_id") or "").strip()
+                            if jid and jid not in seen_li_ids:
+                                seen_li_ids.add(jid)
+                                li_candidates.append(item)
+
+                    sem = asyncio.Semaphore(5)
+
+                    async def _fetch_overview(meta: Dict[str, Any]) -> Optional[NormalizedPosting]:
+                        nonlocal any_cached
+                        jid = str(meta.get("job_id"))
+                        async with sem:
+                            try:
+                                ov_raw, ov_cached = await client.get_job_overview(jid, force_refresh=force_refresh)
+                                any_cached = any_cached or ov_cached
+                            except ScrapingdogError:
+                                return None
+                        ov_list = ov_raw if isinstance(ov_raw, list) else ([ov_raw] if isinstance(ov_raw, dict) else [])
+                        if not ov_list or not isinstance(ov_list[0], dict):
+                            return None
+                        ov = ov_list[0]
+                        desc = _clean_text(ov.get("job_description") or "")
+                        if len(desc) < 40:
+                            return None
+                        pos_title = _clean_text(ov.get("job_position") or meta.get("job_position") or role)
+                        pos_loc = _clean_text(ov.get("job_location") or meta.get("job_location") or city)
+                        emp_type = "Internship" if "intern" in pos_title.lower() else (
+                            ov.get("Employment_type") or None
+                        )
+                        li_posted = meta.get("job_posting_date") or ov.get("job_posting_time")
+                        hours_ago, is_new, dl_text, dl_days, is_closing, bucket = compute_freshness_meta(li_posted, desc)
+                        return NormalizedPosting(
+                            job_id=f"li_{jid}",
+                            title=pos_title,
+                            company=_clean_text(ov.get("company_name") or meta.get("company_name") or "Unknown Company"),
+                            location=pos_loc,
+                            description=desc,
+                            apply_link=meta.get("job_link"),
+                            source="linkedin",
+                            posted_date=li_posted,
+                            experience_hint=ov.get("Seniority_level"),
+                            is_remote=_is_remote_text(pos_title, pos_loc),
+                            employment_type=emp_type,
+                            via_platform="LinkedIn",
+                            posted_hours_ago=hours_ago,
+                            is_new_job=is_new,
+                            deadline_text=dl_text,
+                            deadline_days_left=dl_days,
+                            is_closing_soon=is_closing,
+                            priority_bucket=bucket,
+                        )
+
+                    overview_results = await asyncio.gather(*[_fetch_overview(c) for c in li_candidates[:li_candidate_cap]])
+                    for posting in overview_results:
+                        if len(postings) >= target_count - 12:
+                            break
+                        if posting is None:
+                            continue
+                        dk = _dedupe_key(posting.title, posting.company)
+                        if dk not in seen_keys:
+                            seen_keys.add(dk)
+                            postings.append(posting)
+                except ScrapingdogError:
+                    pass
+
+            # 3. Enrich with Naukri.com, Internshala.com (/scrape) & Instagram Career Feeds (/instagram/posts)
+            try:
+                from app.services.career_scraper import fetch_scraped_portal_postings
+
+                scraped_items, scraped_cached = await fetch_scraped_portal_postings(
+                    role=role,
+                    city=city,
+                    remote_only=False,
+                    limit_total=12,
+                    force_refresh=force_refresh,
+                )
+                any_cached = any_cached or scraped_cached
+                for sp in scraped_items:
+                    dk = _dedupe_key(sp.title, sp.company)
+                    if dk not in seen_keys:
+                        seen_keys.add(dk)
+                        postings.append(sp)
+            except Exception:
+                pass
+
+            # 4. If still under target_count, widen Google Jobs to India fresher/intern
+            if len(postings) < target_count and city.strip().lower() != "india":
+                try:
+                    c_india = await _fetch_google_jobs_batch(
+                        client=client,
+                        query=f"{role} fresher intern jobs India",
+                        max_pages=3,
+                        cap_total=target_count,
+                        postings=postings,
+                        seen_keys=seen_keys,
+                        force_refresh=force_refresh,
+                    )
+                    any_cached = any_cached or c_india
+                except ScrapingdogError:
+                    pass
 
     except ScrapingdogError:
         if not postings:
