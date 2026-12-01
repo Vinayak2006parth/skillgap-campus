@@ -411,6 +411,33 @@ async def _fetch_google_jobs_batch(
     return any_cached
 
 
+_REFRESHING_KEYS: Set[str] = set()
+
+
+async def _background_refresh_postings(
+    role: str,
+    city: str,
+    target_count: int,
+    remote_only: bool,
+    query_key: str,
+) -> None:
+    if query_key in _REFRESHING_KEYS:
+        return
+    _REFRESHING_KEYS.add(query_key)
+    try:
+        await fetch_postings_for_role(
+            role=role,
+            city=city,
+            target_count=target_count,
+            force_refresh=True,
+            remote_only=remote_only,
+        )
+    except Exception:
+        pass
+    finally:
+        _REFRESHING_KEYS.discard(query_key)
+
+
 async def fetch_postings_for_role(
     role: str,
     city: str = "Jaipur",
@@ -429,6 +456,21 @@ async def fetch_postings_for_role(
         cached = get_postings_cache(query_key)
         if isinstance(cached, dict) and isinstance(cached.get("postings"), list):
             return [NormalizedPosting(**p) for p in cached["postings"]], True
+
+        # Stale-While-Revalidate: serve most recent snapshot immediately and refresh in background
+        if not remote_only:
+            stale = get_latest_postings_cache(role, city)
+            if isinstance(stale, dict) and isinstance(stale.get("postings"), list) and stale["postings"]:
+                asyncio.create_task(
+                    _background_refresh_postings(
+                        role=role,
+                        city=city,
+                        target_count=target_count,
+                        remote_only=remote_only,
+                        query_key=query_key,
+                    )
+                )
+                return [NormalizedPosting(**p) for p in stale["postings"]], True
 
     client = ScrapingdogClient()
     postings: List[NormalizedPosting] = []

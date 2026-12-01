@@ -98,6 +98,8 @@ function HomeContent() {
         setAnalysis(res);
         setView("results");
         setHasUnseenResults(false);
+        setLoading(false);
+        setRefreshing(false);
         void refreshAlerts({
           role: res.role,
           city: res.city,
@@ -105,29 +107,24 @@ function HomeContent() {
           matchScore: res.match_score,
         });
 
-        // Automatically build the 30-day roadmap from top missing skills
+        // Build the 30-day roadmap progressively in background so ResultsView renders immediately
         const topMissing = res.missing_skills.slice(0, 5).map((m) => m.skill);
         setRoadmapLoading(true);
-        try {
-          const plan = await generateRoadmap({
-            role: res.role,
-            city: res.city,
-            missing_skills: topMissing,
-            force_refresh: forceRefresh,
-          });
-          setRoadmap(plan);
-        } catch {
-          setRoadmap(null);
-        } finally {
-          setRoadmapLoading(false);
-        }
+        void generateRoadmap({
+          role: res.role,
+          city: res.city,
+          missing_skills: topMissing,
+          force_refresh: forceRefresh,
+        })
+          .then((plan) => setRoadmap(plan))
+          .catch(() => setRoadmap(null))
+          .finally(() => setRoadmapLoading(false));
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
             : "Could not reach the SkillGap backend. Make sure FastAPI is running on port 8000."
         );
-      } finally {
         setLoading(false);
         setRefreshing(false);
       }

@@ -103,19 +103,31 @@ from app.services.skills import extract_resume_details_from_bytes, normalize_ski
 from app.services.videos import fetch_videos_for_skills
 
 
+async def _prewarm_popular_roles() -> None:
+    """Warm cache for top preset roles in background without slowing startup."""
+    await asyncio.sleep(2.0)
+    for r in ("Web Developer", "Data Analyst", "Software Engineer Intern"):
+        try:
+            await _get_role_market_snapshot(role=r, city="Jaipur")
+        except Exception:
+            continue
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
     ensure_sample_students_seeded()
     watch_task = asyncio.create_task(background_auto_watch_loop())
+    warm_task = asyncio.create_task(_prewarm_popular_roles())
     try:
         yield
     finally:
-        watch_task.cancel()
-        try:
-            await watch_task
-        except asyncio.CancelledError:
-            pass
+        for t in (watch_task, warm_task):
+            t.cancel()
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
