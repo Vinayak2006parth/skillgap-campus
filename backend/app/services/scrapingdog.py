@@ -29,7 +29,7 @@ class ScrapingdogError(Exception):
 class ScrapingdogClient:
     """Async Scrapingdog API client with disk/SQLite caching and stale fallback."""
 
-    def __init__(self, api_key: Optional[str] = None, timeout: float = 30.0) -> None:
+    def __init__(self, api_key: Optional[str] = None, timeout: float = 18.0) -> None:
         self.api_key = (api_key if api_key is not None else settings.scrapingdog_api_key).strip()
         self.timeout = timeout
 

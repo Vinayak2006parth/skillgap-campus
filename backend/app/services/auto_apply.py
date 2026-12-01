@@ -216,7 +216,7 @@ async def _llm_fill_answers(
     # 1. Try OpenAI gpt-4o-mini if configured
     if settings.openai_api_key.strip():
         try:
-            async with httpx.AsyncClient(timeout=18.0) as client:
+            async with httpx.AsyncClient(timeout=12.0) as client:
                 r = await client.post(
                     "https://api.openai.com/v1/chat/completions",
                     headers={"Authorization": f"Bearer {settings.openai_api_key.strip()}", "Content-Type": "application/json"},
@@ -244,7 +244,7 @@ async def _llm_fill_answers(
     if settings.gemini_api_key.strip():
         try:
             model = settings.gemini_model.strip() or "gemini-2.5-flash"
-            async with httpx.AsyncClient(timeout=18.0) as client:
+            async with httpx.AsyncClient(timeout=12.0) as client:
                 r = await client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     params={"key": settings.gemini_api_key.strip()},
@@ -376,67 +376,74 @@ async def run_automation_watch_for_user(
             eligible_candidates = [m for m in matches if m.job_id not in applied_ids and m.job_id not in queued_ids and m.job_match_percent >= 50.0][:2]
 
         now = datetime.now(timezone.utc).isoformat()
-        for m in eligible_candidates[:3]:
-            why_fit, proj_hl, cover, llm_mode = await _llm_fill_answers(
-                profile=profile,
-                title=m.title,
-                company=m.company,
-                location=m.location or city,
-                matched_skills=m.matched_skills,
-                missing_skills=m.missing_skills,
-                match_percent=m.job_match_percent,
+        batch = eligible_candidates[:3]
+        if batch:
+            llm_results = await asyncio.gather(
+                *[
+                    _llm_fill_answers(
+                        profile=profile,
+                        title=m.title,
+                        company=m.company,
+                        location=m.location or city,
+                        matched_skills=m.matched_skills,
+                        missing_skills=m.missing_skills,
+                        match_percent=m.job_match_percent,
+                    )
+                    for m in batch
+                ]
             )
-            packet = PrefilledFormPacket(
-                candidate_name=profile.full_name or profile.email.split("@")[0].title(),
-                email=profile.email,
-                phone=profile.phone,
-                location=profile.city,
-                college_and_branch=f"{profile.college_name or profile.college_code or 'Independent'} · {profile.branch}",
-                cgpa=profile.cgpa,
-                graduation_year=profile.grad_year,
-                linkedin_url=profile.linkedin_url,
-                github_url=profile.github_url,
-                portfolio_url=profile.portfolio_url,
-                skills_summary=", ".join(profile.skills[:12]),
-                why_fit_answer=why_fit,
-                project_highlight_answer=proj_hl,
-                cover_letter=cover,
-            )
-            qid = f"aq_{uuid.uuid4().hex[:10]}"
-            q_posted = (m.posted_date or "").strip() or now[:10]
-            q_jtype = infer_job_type(m.title, m.employment_type)
-            with get_connection() as conn:
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO auto_apply_queue
-                    (id, user_id, job_id, title, company, location, apply_link, salary_text, source,
-                     posted_date, job_type, match_percent, matched_skills_json, missing_skills_json, prefilled_form_json,
-                     pitch_text, llm_mode, status, dispatch_note, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', '', ?, ?)
-                    """,
-                    (
-                        qid,
-                        user_id,
-                        m.job_id,
-                        m.title,
-                        m.company,
-                        m.location or city,
-                        m.apply_link,
-                        m.salary_text,
-                        m.source,
-                        q_posted,
-                        q_jtype,
-                        m.job_match_percent,
-                        json.dumps(m.matched_skills, ensure_ascii=False),
-                        json.dumps(m.missing_skills, ensure_ascii=False),
-                        packet.model_dump_json(),
-                        cover,
-                        llm_mode,
-                        now,
-                        now,
-                    ),
+            for m, (why_fit, proj_hl, cover, llm_mode) in zip(batch, llm_results):
+                packet = PrefilledFormPacket(
+                    candidate_name=profile.full_name or profile.email.split("@")[0].title(),
+                    email=profile.email,
+                    phone=profile.phone,
+                    location=profile.city,
+                    college_and_branch=f"{profile.college_name or profile.college_code or 'Independent'} · {profile.branch}",
+                    cgpa=profile.cgpa,
+                    graduation_year=profile.grad_year,
+                    linkedin_url=profile.linkedin_url,
+                    github_url=profile.github_url,
+                    portfolio_url=profile.portfolio_url,
+                    skills_summary=", ".join(profile.skills[:12]),
+                    why_fit_answer=why_fit,
+                    project_highlight_answer=proj_hl,
+                    cover_letter=cover,
                 )
-                new_queued += 1
+                qid = f"aq_{uuid.uuid4().hex[:10]}"
+                q_posted = (m.posted_date or "").strip() or now[:10]
+                q_jtype = infer_job_type(m.title, m.employment_type)
+                with get_connection() as conn:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO auto_apply_queue
+                        (id, user_id, job_id, title, company, location, apply_link, salary_text, source,
+                         posted_date, job_type, match_percent, matched_skills_json, missing_skills_json, prefilled_form_json,
+                         pitch_text, llm_mode, status, dispatch_note, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', '', ?, ?)
+                        """,
+                        (
+                            qid,
+                            user_id,
+                            m.job_id,
+                            m.title,
+                            m.company,
+                            m.location or city,
+                            m.apply_link,
+                            m.salary_text,
+                            m.source,
+                            q_posted,
+                            q_jtype,
+                            m.job_match_percent,
+                            json.dumps(m.matched_skills, ensure_ascii=False),
+                            json.dumps(m.missing_skills, ensure_ascii=False),
+                            packet.model_dump_json(),
+                            cover,
+                            llm_mode,
+                            now,
+                            now,
+                        ),
+                    )
+                    new_queued += 1
 
     if new_queued > 0:
         asyncio.create_task(
