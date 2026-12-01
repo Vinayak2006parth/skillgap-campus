@@ -31,18 +31,26 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const controller = !init?.signal ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...init,
+      signal: init?.signal ?? controller?.signal,
       headers: {
         "Content-Type": "application/json",
         ...(init?.headers || {}),
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Request to ${path} timed out after 45s. Please retry.`);
+    }
     throw new Error(
       `Cannot connect to backend at ${API_BASE}. Make sure FastAPI is running on port 8000.`
     );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;

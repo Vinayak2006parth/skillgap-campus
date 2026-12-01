@@ -392,7 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const runFetch = () => {
       if (!active) return;
-      void refreshAutomation({ forceScan: Boolean(user.auto_watch_enabled) });
+      void refreshAutomation({ forceScan: false });
     };
     const initTimer = setTimeout(runFetch, 900);
     const intervalId = user.auto_watch_enabled ? setInterval(runFetch, 5 * 60 * 1000) : null;
